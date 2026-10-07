@@ -1,0 +1,17 @@
+loc_6F52C,SR_getch
+loc_6E699,SR_printf
+loc_62775,SR_sprintf
+loc_56320,SR__nmalloc
+loc_5629E,SR__nfree
+loc_64A12,SR_fopen
+loc_64AE7,SR_fclose
+loc_657AC,SR_fread
+loc_70135,SR_fwrite
+loc_76F54,SR_fseek
+loc_7E07A,SR_fgetc
+loc_64AC6,SR_fprintf
+loc_7ED98,SR_fscanf
+loc_653D3,SR_open
+loc_65682,SR_read
+loc_7D65A,SR_close
+loc_65645,SR_filelength

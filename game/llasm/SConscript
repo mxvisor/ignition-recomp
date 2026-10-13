@@ -1,0 +1,265 @@
+#
+#  Copyright (C) 2019-2026 Roman Pauer
+#  Copyright (C) 2026 mxvisor
+#
+#  Permission is hereby granted, free of charge, to any person obtaining a copy of
+#  this software and associated documentation files (the "Software"), to deal in
+#  the Software without restriction, including without limitation the rights to
+#  use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+#  of the Software, and to permit persons to whom the Software is furnished to do
+#  so, subject to the following conditions:
+#
+#  The above copyright notice and this permission notice shall be included in all
+#  copies or substantial portions of the Software.
+#
+#  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+#  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+#  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+#  SOFTWARE.
+#
+
+import os
+import re
+import shutil
+import sys
+
+Import('device', 'env', 'gen_dir', 'llasm_tool', 'llasm_deps', 'gen_src_dir', 'gen_main', 'llasm_inc_dirs')
+
+llasm_include_re = re.compile(r'^include\s+(\S+)\r?$', re.M)
+
+# llasm opens an include beside the file it was given first, then along -I.
+# The master of stage 3 is in build/gen/<модуль>/<arch>/ while the includes
+# it shares with the hand-written .llasm (llasm.llinc, extern.llinc,
+# macros.llinc) stay in game/llasm/, so a scan has to know both -- otherwise
+# SCons either loses the dependency or demands a file nobody builds.
+include_dirs = [gen_src_dir] + llasm_inc_dirs
+
+def llasmfile_scan(node, env, path):
+    contents = node.get_text_contents()
+    found = []
+    for name in llasm_include_re.findall(contents):
+        hit = None
+        for directory in [node.dir.get_abspath()] + include_dirs:
+            candidate = os.path.join(directory, name)
+            if os.path.exists(candidate):
+                hit = File(candidate)
+                break
+        found.append(hit if hit is not None else name)
+    return found
+
+llasmscan = Scanner(function = llasmfile_scan,
+                    skeys = ['.llasm'],
+                    recursive = True)
+
+SourceFileScanner.add_scanner('.llasm', llasmscan)
+
+# the llasm command (SR-SDK/llasm/llasm.py or llasm=<path>), from SR-SDK/scons/game.py
+bld = Builder(action = llasm_tool + ' $SOURCE -O1 $LLASMFLAGS | llc -O=3 -filetype=obj $LLVMFLAGS -o $TARGET',
+              suffix = "$OBJSUFFIX",
+              src_suffix = '.llasm'
+             )
+bld_noopt = Builder(action = llasm_tool + ' $SOURCE -O1 $LLASMFLAGS > ${TARGET}.ll && llc -O=3 -filetype=obj $LLVMFLAGS -o $TARGET',
+                    suffix = "$OBJSUFFIX",
+                    src_suffix = '.llasm'
+                   )
+env.Append(BUILDERS = {'llasm' : bld, 'llasm_noopt' : bld_noopt})
+
+env_path = env['ENV']['PATH'].split(os.pathsep)
+if sys.version_info >= (3, 3):
+    for util in ['llasm', 'opt', 'llc']:
+        util_path = shutil.which(util)
+        if util_path is not None:
+            util_dir = os.path.dirname(util_path)
+            if util_dir not in env_path:
+                env_path.append(util_dir)
+else:
+    for path_dir in os.environ['PATH'].split(os.pathsep):
+        if path_dir not in env_path:
+            env_path.append(path_dir)
+env['ENV']['PATH'] = os.pathsep.join(env_path)
+if env['CC'] == 'cl':
+    env.Append(LLASMFLAGS = ' -func-name strncasecmp=_strnicmp')
+# -I has to be absolute: llasm resolves a relative -I against the directory of
+# the file it was given, not against the working directory.
+env.Append(LLASMFLAGS = ''.join(' -I ' + directory for directory in llasm_inc_dirs))
+
+obj = env.Object(Glob('*.c'))
+
+# Function renames for the recompiled module to call bridge functions
+main_llasmflags = env['LLASMFLAGS'] + ' ' + \
+    ' -func-name AdjustWindowRectEx=AdjustWindowRectEx_asm2c' + \
+    ' -func-name ClientToScreen=ClientToScreen_asm2c' + \
+    ' -func-name CloseHandle=CloseHandle_asm2c' + \
+    ' -func-name CompareStringA=CompareStringA_asm2c' + \
+    ' -func-name CompareStringW=CompareStringW_asm2c' + \
+    ' -func-name CreateFileA=CreateFileA_asm2c' + \
+    ' -func-name CreateWindowExA=CreateWindowExA_asm2c' + \
+    ' -func-name DefWindowProcA=DefWindowProcA_asm2c' + \
+    ' -func-name DeleteFileA=DeleteFileA_asm2c' + \
+    ' -func-name DestroyWindow=DestroyWindow_asm2c' + \
+    ' -func-name DialogBoxParamA=DialogBoxParamA_asm2c' + \
+    ' -func-name DirectDrawCreate=DirectDrawCreate_asm2c' + \
+    ' -func-name DirectInputCreateA=DirectInputCreateA_asm2c' + \
+    ' -func-name DirectPlayCreate=DirectPlayCreate_asm2c' + \
+    ' -func-name DirectPlayEnumerateA=DirectPlayEnumerateA_asm2c' + \
+    ' -func-name DirectSoundCreate=DirectSoundCreate_asm2c' + \
+    ' -func-name DispatchMessageA=DispatchMessageA_asm2c' + \
+    ' -func-name EnableWindow=EnableWindow_asm2c' + \
+    ' -func-name EndDialog=EndDialog_asm2c' + \
+    ' -func-name ExitProcess=ExitProcess_asm2c' + \
+    ' -func-name FileTimeToLocalFileTime=FileTimeToLocalFileTime_asm2c' + \
+    ' -func-name FileTimeToSystemTime=FileTimeToSystemTime_asm2c' + \
+    ' -func-name FindClose=FindClose_asm2c' + \
+    ' -func-name FindFirstFileA=FindFirstFileA_asm2c' + \
+    ' -func-name FindNextFileA=FindNextFileA_asm2c' + \
+    ' -func-name FlushFileBuffers=FlushFileBuffers_asm2c' + \
+    ' -func-name FreeEnvironmentStringsA=FreeEnvironmentStringsA_asm2c' + \
+    ' -func-name FreeEnvironmentStringsW=FreeEnvironmentStringsW_asm2c' + \
+    ' -func-name GetACP=GetACP_asm2c' + \
+    ' -func-name GetCPInfo=GetCPInfo_asm2c' + \
+    ' -func-name GetClientRect=GetClientRect_asm2c' + \
+    ' -func-name GetCommandLineA=GetCommandLineA_asm2c' + \
+    ' -func-name GetCurrentProcess=GetCurrentProcess_asm2c' + \
+    ' -func-name GetDC=GetDC_asm2c' + \
+    ' -func-name GetDeviceCaps=GetDeviceCaps_asm2c' + \
+    ' -func-name GetDlgItem=GetDlgItem_asm2c' + \
+    ' -func-name GetDlgItemTextA=GetDlgItemTextA_asm2c' + \
+    ' -func-name GetEnvironmentStrings=GetEnvironmentStrings_asm2c' + \
+    ' -func-name GetEnvironmentStringsW=GetEnvironmentStringsW_asm2c' + \
+    ' -func-name GetFileType=GetFileType_asm2c' + \
+    ' -func-name GetLastError=GetLastError_asm2c' + \
+    ' -func-name GetMenu=GetMenu_asm2c' + \
+    ' -func-name GetMessageA=GetMessageA_asm2c' + \
+    ' -func-name GetModuleFileNameA=GetModuleFileNameA_asm2c' + \
+    ' -func-name GetModuleHandleA=GetModuleHandleA_asm2c' + \
+    ' -func-name GetOEMCP=GetOEMCP_asm2c' + \
+    ' -func-name GetProcAddress=GetProcAddress_asm2c' + \
+    ' -func-name GetStartupInfoA=GetStartupInfoA_asm2c' + \
+    ' -func-name GetStdHandle=GetStdHandle_asm2c' + \
+    ' -func-name GetStockObject=GetStockObject_asm2c' + \
+    ' -func-name GetStringTypeA=GetStringTypeA_asm2c' + \
+    ' -func-name GetStringTypeW=GetStringTypeW_asm2c' + \
+    ' -func-name GetSystemMetrics=GetSystemMetrics_asm2c' + \
+    ' -func-name GetTimeZoneInformation=GetTimeZoneInformation_asm2c' + \
+    ' -func-name GetVersion=GetVersion_asm2c' + \
+    ' -func-name GetWindowLongA=GetWindowLongA_asm2c' + \
+    ' -func-name GetWindowRect=GetWindowRect_asm2c' + \
+    ' -func-name GlobalAlloc=GlobalAlloc_asm2c' + \
+    ' -func-name GlobalFree=GlobalFree_asm2c' + \
+    ' -func-name GlobalHandle=GlobalHandle_asm2c' + \
+    ' -func-name GlobalLock=GlobalLock_asm2c' + \
+    ' -func-name GlobalUnlock=GlobalUnlock_asm2c' + \
+    ' -func-name HeapAlloc=HeapAlloc_asm2c' + \
+    ' -func-name HeapCreate=HeapCreate_asm2c' + \
+    ' -func-name HeapDestroy=HeapDestroy_asm2c' + \
+    ' -func-name HeapFree=HeapFree_asm2c' + \
+    ' -func-name HeapReAlloc=HeapReAlloc_asm2c' + \
+    ' -func-name LCMapStringA=LCMapStringA_asm2c' + \
+    ' -func-name LCMapStringW=LCMapStringW_asm2c' + \
+    ' -func-name LoadCursorA=LoadCursorA_asm2c' + \
+    ' -func-name LoadIconA=LoadIconA_asm2c' + \
+    ' -func-name LoadLibraryA=LoadLibraryA_asm2c' + \
+    ' -func-name MessageBoxA=MessageBoxA_asm2c' + \
+    ' -func-name MoveFileA=MoveFileA_asm2c' + \
+    ' -func-name MultiByteToWideChar=MultiByteToWideChar_asm2c' + \
+    ' -func-name PeekMessageA=PeekMessageA_asm2c' + \
+    ' -func-name PostMessageA=PostMessageA_asm2c' + \
+    ' -func-name PostQuitMessage=PostQuitMessage_asm2c' + \
+    ' -func-name QueryPerformanceCounter=QueryPerformanceCounter_asm2c' + \
+    ' -func-name QueryPerformanceFrequency=QueryPerformanceFrequency_asm2c' + \
+    ' -func-name RaiseException=RaiseException_asm2c' + \
+    ' -func-name ReadFile=ReadFile_asm2c' + \
+    ' -func-name RegisterClassA=RegisterClassA_asm2c' + \
+    ' -func-name ReleaseDC=ReleaseDC_asm2c' + \
+    ' -func-name RtlUnwind=RtlUnwind_asm2c' + \
+    ' -func-name SendDlgItemMessageA=SendDlgItemMessageA_asm2c' + \
+    ' -func-name SetCursor=SetCursor_asm2c' + \
+    ' -func-name SetEndOfFile=SetEndOfFile_asm2c' + \
+    ' -func-name SetEnvironmentVariableA=SetEnvironmentVariableA_asm2c' + \
+    ' -func-name SetFilePointer=SetFilePointer_asm2c' + \
+    ' -func-name SetFocus=SetFocus_asm2c' + \
+    ' -func-name SetHandleCount=SetHandleCount_asm2c' + \
+    ' -func-name SetRect=SetRect_asm2c' + \
+    ' -func-name SetStdHandle=SetStdHandle_asm2c' + \
+    ' -func-name SetWindowLongA=SetWindowLongA_asm2c' + \
+    ' -func-name SetWindowPos=SetWindowPos_asm2c' + \
+    ' -func-name ShowWindow=ShowWindow_asm2c' + \
+    ' -func-name SystemParametersInfoA=SystemParametersInfoA_asm2c' + \
+    ' -func-name TerminateProcess=TerminateProcess_asm2c' + \
+    ' -func-name TranslateMessage=TranslateMessage_asm2c' + \
+    ' -func-name UnhandledExceptionFilter=UnhandledExceptionFilter_asm2c' + \
+    ' -func-name UpdateWindow=UpdateWindow_asm2c' + \
+    ' -func-name VirtualAlloc=VirtualAlloc_asm2c' + \
+    ' -func-name VirtualFree=VirtualFree_asm2c' + \
+    ' -func-name WideCharToMultiByte=WideCharToMultiByte_asm2c' + \
+    ' -func-name WriteFile=WriteFile_asm2c' + \
+    ' -func-name joyGetDevCapsA=joyGetDevCapsA_asm2c' + \
+    ' -func-name joyGetPosEx=joyGetPosEx_asm2c' + \
+    ' -func-name mciSendStringA=mciSendStringA_asm2c' + \
+    ' -func-name timeBeginPeriod=timeBeginPeriod_asm2c' + \
+    ' -func-name timeEndPeriod=timeEndPeriod_asm2c' + \
+    ' -func-name timeGetTime=timeGetTime_asm2c' + \
+    ' -func-name timeKillEvent=timeKillEvent_asm2c' + \
+    ' -func-name timeSetEvent=timeSetEvent_asm2c' + \
+    ' -func-name Game_DosMemLastBlock=Game_DosMemLastBlock_asm2c' + \
+    ' -func-name IGN_FrameLimit=IGN_FrameLimit_asm2c' + \
+    ' -func-name IGN_RunCrtInit=IGN_RunCrtInit_asm2c' + \
+    ' -func-name SR_CheckTimer=SR_CheckTimer_asm2c' + \
+    ' -func-name SR__nfree=SR__nfree_asm2c' + \
+    ' -func-name SR__nmalloc=SR__nmalloc_asm2c' + \
+    ' -func-name SR_close=SR_close_asm2c' + \
+    ' -func-name SR_fclose=SR_fclose_asm2c' + \
+    ' -func-name SR_filelength=SR_filelength_asm2c' + \
+    ' -func-name SR_fopen=SR_fopen_asm2c' + \
+    ' -func-name SR_fprintf=SR_fprintf_asm2c' + \
+    ' -func-name SR_fread=SR_fread_asm2c' + \
+    ' -func-name SR_fscanf=SR_fscanf_asm2c' + \
+    ' -func-name SR_fseek=SR_fseek_asm2c' + \
+    ' -func-name SR_fwrite=SR_fwrite_asm2c' + \
+    ' -func-name SR_open=SR_open_asm2c' + \
+    ' -func-name SR_printf=SR_printf_asm2c' + \
+    ' -func-name SR_read=SR_read_asm2c' + \
+    ' -func-name SR_sprintf=SR_sprintf_asm2c' + \
+    ' -func-name ign_cr0=ign_cr0_asm2c' + \
+    ' -func-name ign_ds_limit=ign_ds_limit_asm2c' + \
+    ' -func-name ign_env_block=ign_env_block_asm2c' + \
+    ' -func-name ign_environ=ign_environ_asm2c' + \
+    ' -func-name ign_idt_base=ign_idt_base_asm2c' + \
+    ' -func-name ign_init_table=ign_init_table_asm2c' + \
+    ' -func-name ign_int86_no=ign_int86_no_asm2c' + \
+    ' -func-name ign_int86_thunk=ign_int86_thunk_asm2c' + \
+    ' -func-name ign_mode_info_stand_in=ign_mode_info_stand_in_asm2c' + \
+    ' -func-name ign_vga_window=ign_vga_window_asm2c'
+
+# The master of stage 3 is in build/gen/<модуль>/<arch>/, not here: its
+# object goes to build/obj/<device>/gen/, its source stays where the
+# pipeline put it. Sorted by name, so it keeps the place the old
+# Glob('*.llasm') of this directory gave it in the link.
+llasm_files = [str(node) for node in Glob('*.llasm')]
+llasm_files.sort(key = os.path.basename)
+
+for llasm_file in llasm_files:
+    name = os.path.splitext(os.path.basename(llasm_file))[0]
+    target = File(os.path.join(gen_dir, name + env['OBJSUFFIX']))
+    llasm_obj = env.llasm(target = target, source = File(llasm_file))
+    env.Depends(llasm_obj, llasm_deps)
+    obj += llasm_obj
+
+if gen_main:
+    name = os.path.splitext(os.path.basename(gen_main))[0]
+    target = File(os.path.join(gen_dir, name + env['OBJSUFFIX']))
+    ll_file = File(os.path.join(gen_dir, name + '.ll'))
+    # Use separate command with function renames for the main module
+    main_cmd = llasm_tool + ' $SOURCE -O1 ' + main_llasmflags + ' > ' + ll_file.path
+    llasm_ll = env.Command(target = ll_file, source = File(gen_main), action = main_cmd)
+    env.Depends(llasm_ll, llasm_deps)
+    main_cmd2 = 'llc -O=3 -filetype=obj $LLVMFLAGS -o $TARGET ' + ll_file.path
+    llasm_obj = env.Command(target = target, source = ll_file, action = main_cmd2)
+    env.Depends(llasm_obj, llasm_ll)
+    env.Depends(llasm_obj, llasm_deps)
+    obj += llasm_obj
+
+Return('obj')

@@ -1,0 +1,33 @@
+# Build artifacts
+build/
+run/
+
+# Tool output
+scons.log
+
+# VS Code
+.vscode/
+
+# IDE
+.idea/
+
+# System files
+.DS_Store
+
+# Temporary files
+*.tmp
+*.log
+
+# Compiled Python files
+__pycache__/
+*.pyc
+
+# Object files
+debug/
+
+# Executables
+*.exe
+*.out
+
+# SCons state
+.sconsign.dblite

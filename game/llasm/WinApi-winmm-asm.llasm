@@ -1,0 +1,85 @@
+;;
+;;  Copyright (C) 2019 Roman Pauer
+;;
+;;  Permission is hereby granted, free of charge, to any person obtaining a copy of
+;;  this software and associated documentation files (the "Software"), to deal in
+;;  the Software without restriction, including without limitation the rights to
+;;  use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+;;  of the Software, and to permit persons to whom the Software is furnished to do
+;;  so, subject to the following conditions:
+;;
+;;  The above copyright notice and this permission notice shall be included in all
+;;  copies or substantial portions of the Software.
+;;
+;;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+;;  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+;;  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+;;  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+;;  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+;;  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+;;  SOFTWARE.
+;;
+
+include llasm.llinc
+include Game-asm-calls.llinc
+
+func timeGetTime_c
+
+proc timeGetTime_asm2c public
+
+; [esp      ] = return address
+
+        Call_Asm_Stack0 timeGetTime_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure timeGetTime_asm2c
+
+
+; timeBeginPeriod, timeEndPeriod, timeGetDevCaps, joyGetDevCapsA, joyGetPosEx
+funcv timeBeginPeriod_c uPeriod
+funcv timeEndPeriod_c uPeriod
+funcp timeGetDevCaps_c *lpTimeCaps, uSize
+funcv joyGetDevCapsA_c uJoyID, *lpJoyCaps, uSize
+funcv joyGetPosEx_c uJoyID, *lpJoyInfoEx, uSize
+
+proc timeBeginPeriod_asm2c public
+        Call_Asm_Stack1 timeBeginPeriod_c
+        Call_Asm_Return 0
+endp
+
+proc timeEndPeriod_asm2c public
+        Call_Asm_Stack1 timeEndPeriod_c
+        Call_Asm_Return 0
+endp
+
+proc timeGetDevCaps_asm2c public
+        Call_Asm_Stack2 timeGetDevCaps_c
+        Call_Asm_Return 0
+endp
+
+proc joyGetDevCapsA_asm2c public
+        Call_Asm_Stack3 joyGetDevCapsA_c
+        Call_Asm_Return 0
+endp
+
+proc joyGetPosEx_asm2c public
+        Call_Asm_Stack3 joyGetPosEx_c
+        Call_Asm_Return 0
+endp
+
+
+; timeSetEvent, timeKillEvent
+func timeSetEvent_c uDelay, uResolution, *lpTimeProc, dwUser, fuEvent
+funcv timeKillEvent_c uTimerID
+
+proc timeSetEvent_asm2c public
+        Call_Asm_Stack5 timeSetEvent_c
+        Call_Asm_Return 0
+endp
+
+proc timeKillEvent_asm2c public
+        Call_Asm_Stack1 timeKillEvent_c
+        Call_Asm_Return 0
+endp
+

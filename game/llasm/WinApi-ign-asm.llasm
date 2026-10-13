@@ -1,0 +1,1039 @@
+;;
+;;  Ignition Win32 import bridges, generated from the original IGN_WIN.EXE
+;;  import table (argc from the MinGW x86 headers). Each proc pops its
+;;  stdcall arguments before returning into the emulated caller.
+;;  Generated: 2026-10-10
+;;
+
+include llasm.llinc
+include Game-asm-calls.llinc
+
+; (user32.dll)
+func ClientToScreen_c a0, a1
+proc ClientToScreen_asm2c public
+
+        Call_Asm_Stack2 ClientToScreen_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure ClientToScreen_asm2c
+
+; (kernel32.dll)
+func CompareStringA_c a0, a1, a2, a3, a4, a5
+proc CompareStringA_asm2c public
+
+        Call_Asm_Stack6 CompareStringA_c
+
+        Call_Asm_Return 6
+
+endp ; end procedure CompareStringA_asm2c
+
+; (kernel32.dll)
+func CompareStringW_c a0, a1, a2, a3, a4, a5
+proc CompareStringW_asm2c public
+
+        Call_Asm_Stack6 CompareStringW_c
+
+        Call_Asm_Return 6
+
+endp ; end procedure CompareStringW_asm2c
+
+; (user32.dll)
+func DialogBoxParamA_c a0, a1, a2, a3, a4
+proc DialogBoxParamA_asm2c public
+
+        Call_Asm_Stack5 DialogBoxParamA_c
+
+        Call_Asm_Return 5
+
+endp ; end procedure DialogBoxParamA_asm2c
+
+; (dinput.dll)
+func DirectInputCreateA_c a0, a1, a2, a3
+proc DirectInputCreateA_asm2c public
+
+        Call_Asm_Stack4 DirectInputCreateA_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure DirectInputCreateA_asm2c
+
+; (dplayx.dll)
+func DirectPlayCreate_c a0, a1, a2
+proc DirectPlayCreate_asm2c public
+
+        Call_Asm_Stack3 DirectPlayCreate_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure DirectPlayCreate_asm2c
+
+; (dplayx.dll)
+func DirectPlayEnumerateA_c a0, a1
+proc DirectPlayEnumerateA_asm2c public
+
+        Call_Asm_Stack2 DirectPlayEnumerateA_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure DirectPlayEnumerateA_asm2c
+
+; (user32.dll)
+func EnableWindow_c a0, a1
+proc EnableWindow_asm2c public
+
+        Call_Asm_Stack2 EnableWindow_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure EnableWindow_asm2c
+
+; (user32.dll)
+func EndDialog_c a0, a1
+proc EndDialog_asm2c public
+
+        Call_Asm_Stack2 EndDialog_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure EndDialog_asm2c
+
+; (kernel32.dll)
+func FlushFileBuffers_c a0
+proc FlushFileBuffers_asm2c public
+
+        Call_Asm_Stack1 FlushFileBuffers_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure FlushFileBuffers_asm2c
+
+; (kernel32.dll)
+func FreeEnvironmentStringsA_c a0
+proc FreeEnvironmentStringsA_asm2c public
+
+        Call_Asm_Stack1 FreeEnvironmentStringsA_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure FreeEnvironmentStringsA_asm2c
+
+; (kernel32.dll)
+func FreeEnvironmentStringsW_c a0
+proc FreeEnvironmentStringsW_asm2c public
+
+        Call_Asm_Stack1 FreeEnvironmentStringsW_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure FreeEnvironmentStringsW_asm2c
+
+; (kernel32.dll)
+func GetACP_c
+proc GetACP_asm2c public
+
+        Call_Asm_Stack0 GetACP_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure GetACP_asm2c
+
+; (kernel32.dll)
+func GetCPInfo_c a0, a1
+proc GetCPInfo_asm2c public
+
+        Call_Asm_Stack2 GetCPInfo_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetCPInfo_asm2c
+
+; (user32.dll)
+func GetClientRect_c a0, a1
+proc GetClientRect_asm2c public
+
+        Call_Asm_Stack2 GetClientRect_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetClientRect_asm2c
+
+; (kernel32.dll)
+func GetCommandLineA_c
+proc GetCommandLineA_asm2c public
+
+        Call_Asm_Stack0 GetCommandLineA_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure GetCommandLineA_asm2c
+
+; (user32.dll)
+func GetDC_c a0
+proc GetDC_asm2c public
+
+        Call_Asm_Stack1 GetDC_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetDC_asm2c
+
+; (gdi32.dll)
+func GetDeviceCaps_c a0, a1
+proc GetDeviceCaps_asm2c public
+
+        Call_Asm_Stack2 GetDeviceCaps_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetDeviceCaps_asm2c
+
+; (user32.dll)
+func GetDlgItem_c a0, a1
+proc GetDlgItem_asm2c public
+
+        Call_Asm_Stack2 GetDlgItem_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetDlgItem_asm2c
+
+; (user32.dll)
+func GetDlgItemTextA_c a0, a1, a2, a3
+proc GetDlgItemTextA_asm2c public
+
+        Call_Asm_Stack4 GetDlgItemTextA_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure GetDlgItemTextA_asm2c
+
+; (kernel32.dll)
+func GetEnvironmentStrings_c
+proc GetEnvironmentStrings_asm2c public
+
+        Call_Asm_Stack0 GetEnvironmentStrings_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure GetEnvironmentStrings_asm2c
+
+; (kernel32.dll)
+func GetEnvironmentStringsW_c
+proc GetEnvironmentStringsW_asm2c public
+
+        Call_Asm_Stack0 GetEnvironmentStringsW_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure GetEnvironmentStringsW_asm2c
+
+; (kernel32.dll)
+func GetFileType_c a0
+proc GetFileType_asm2c public
+
+        Call_Asm_Stack1 GetFileType_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetFileType_asm2c
+
+; (user32.dll)
+func GetMenu_c a0
+proc GetMenu_asm2c public
+
+        Call_Asm_Stack1 GetMenu_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetMenu_asm2c
+
+; (kernel32.dll)
+func GetModuleFileNameA_c a0, a1, a2
+proc GetModuleFileNameA_asm2c public
+
+        Call_Asm_Stack3 GetModuleFileNameA_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure GetModuleFileNameA_asm2c
+
+; (kernel32.dll)
+func GetModuleHandleA_c a0
+proc GetModuleHandleA_asm2c public
+
+        Call_Asm_Stack1 GetModuleHandleA_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetModuleHandleA_asm2c
+
+; (kernel32.dll)
+func GetOEMCP_c
+proc GetOEMCP_asm2c public
+
+        Call_Asm_Stack0 GetOEMCP_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure GetOEMCP_asm2c
+
+; (kernel32.dll)
+func GetProcAddress_c a0, a1
+proc GetProcAddress_asm2c public
+
+        Call_Asm_Stack2 GetProcAddress_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetProcAddress_asm2c
+
+; (kernel32.dll)
+func GetStartupInfoA_c a0
+proc GetStartupInfoA_asm2c public
+
+        Call_Asm_Stack1 GetStartupInfoA_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetStartupInfoA_asm2c
+
+; (kernel32.dll)
+func GetStdHandle_c a0
+proc GetStdHandle_asm2c public
+
+        Call_Asm_Stack1 GetStdHandle_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetStdHandle_asm2c
+
+; (kernel32.dll)
+func GetStringTypeA_c a0, a1, a2, a3, a4
+proc GetStringTypeA_asm2c public
+
+        Call_Asm_Stack5 GetStringTypeA_c
+
+        Call_Asm_Return 5
+
+endp ; end procedure GetStringTypeA_asm2c
+
+; (kernel32.dll)
+func GetStringTypeW_c a0, a1, a2, a3
+proc GetStringTypeW_asm2c public
+
+        Call_Asm_Stack4 GetStringTypeW_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure GetStringTypeW_asm2c
+
+; (kernel32.dll)
+func GetTimeZoneInformation_c a0
+proc GetTimeZoneInformation_asm2c public
+
+        Call_Asm_Stack1 GetTimeZoneInformation_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GetTimeZoneInformation_asm2c
+
+; (kernel32.dll)
+func GetVersion_c
+proc GetVersion_asm2c public
+
+        ; Windows 95 version 4.0 (high bit marks 9x)
+        mov tmp0, 0x80000004
+
+endp ; end procedure GetVersion_asm2c
+
+; (user32.dll)
+func GetWindowLongA_c a0, a1
+proc GetWindowLongA_asm2c public
+
+        Call_Asm_Stack2 GetWindowLongA_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetWindowLongA_asm2c
+
+; (user32.dll)
+func GetWindowRect_c a0, a1
+proc GetWindowRect_asm2c public
+
+        Call_Asm_Stack2 GetWindowRect_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GetWindowRect_asm2c
+
+; (kernel32.dll)
+func GlobalAlloc_c a0, a1
+proc GlobalAlloc_asm2c public
+
+        Call_Asm_Stack2 GlobalAlloc_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure GlobalAlloc_asm2c
+
+; (kernel32.dll)
+func GlobalFree_c a0
+proc GlobalFree_asm2c public
+
+        Call_Asm_Stack1 GlobalFree_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GlobalFree_asm2c
+
+; (kernel32.dll)
+func GlobalHandle_c a0
+proc GlobalHandle_asm2c public
+
+        Call_Asm_Stack1 GlobalHandle_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GlobalHandle_asm2c
+
+; (kernel32.dll)
+func GlobalLock_c a0
+proc GlobalLock_asm2c public
+
+        Call_Asm_Stack1 GlobalLock_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GlobalLock_asm2c
+
+; (kernel32.dll)
+func GlobalUnlock_c a0
+proc GlobalUnlock_asm2c public
+
+        Call_Asm_Stack1 GlobalUnlock_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure GlobalUnlock_asm2c
+
+; (kernel32.dll)
+func HeapAlloc_c a0, a1, a2
+proc HeapAlloc_asm2c public
+
+        Call_Asm_Stack3 HeapAlloc_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure HeapAlloc_asm2c
+
+; (kernel32.dll)
+func HeapCreate_c a0, a1, a2
+proc HeapCreate_asm2c public
+
+        Call_Asm_Stack3 HeapCreate_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure HeapCreate_asm2c
+
+; (kernel32.dll)
+func HeapDestroy_c a0
+proc HeapDestroy_asm2c public
+
+        Call_Asm_Stack1 HeapDestroy_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure HeapDestroy_asm2c
+
+; (kernel32.dll)
+func HeapFree_c a0, a1, a2
+proc HeapFree_asm2c public
+
+        Call_Asm_Stack3 HeapFree_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure HeapFree_asm2c
+
+; (kernel32.dll)
+func HeapReAlloc_c a0, a1, a2, a3
+proc HeapReAlloc_asm2c public
+
+        Call_Asm_Stack4 HeapReAlloc_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure HeapReAlloc_asm2c
+
+; (kernel32.dll)
+func LCMapStringA_c a0, a1, a2, a3, a4, a5
+proc LCMapStringA_asm2c public
+
+        Call_Asm_Stack6 LCMapStringA_c
+
+        Call_Asm_Return 6
+
+endp ; end procedure LCMapStringA_asm2c
+
+; (kernel32.dll)
+func LCMapStringW_c a0, a1, a2, a3, a4, a5
+proc LCMapStringW_asm2c public
+
+        Call_Asm_Stack6 LCMapStringW_c
+
+        Call_Asm_Return 6
+
+endp ; end procedure LCMapStringW_asm2c
+
+; (kernel32.dll)
+func LoadLibraryA_c a0
+proc LoadLibraryA_asm2c public
+
+        Call_Asm_Stack1 LoadLibraryA_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure LoadLibraryA_asm2c
+
+; (kernel32.dll)
+func MoveFileA_c a0, a1
+proc MoveFileA_asm2c public
+
+        Call_Asm_Stack2 MoveFileA_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure MoveFileA_asm2c
+
+; (kernel32.dll)
+func MultiByteToWideChar_c a0, a1, a2, a3, a4, a5
+proc MultiByteToWideChar_asm2c public
+
+        Call_Asm_Stack6 MultiByteToWideChar_c
+
+        Call_Asm_Return 6
+
+endp ; end procedure MultiByteToWideChar_asm2c
+
+; (kernel32.dll)
+func RaiseException_c a0, a1, a2, a3
+proc RaiseException_asm2c public
+
+        Call_Asm_Stack4 RaiseException_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure RaiseException_asm2c
+
+; (user32.dll)
+func ReleaseDC_c a0, a1
+proc ReleaseDC_asm2c public
+
+        Call_Asm_Stack2 ReleaseDC_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure ReleaseDC_asm2c
+
+; (kernel32.dll)
+func RtlUnwind_c a0, a1, a2, a3
+proc RtlUnwind_asm2c public
+
+        Call_Asm_Stack4 RtlUnwind_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure RtlUnwind_asm2c
+
+; (user32.dll)
+func SendDlgItemMessageA_c a0, a1, a2, a3, a4
+proc SendDlgItemMessageA_asm2c public
+
+        Call_Asm_Stack5 SendDlgItemMessageA_c
+
+        Call_Asm_Return 5
+
+endp ; end procedure SendDlgItemMessageA_asm2c
+
+; (kernel32.dll)
+func SetEndOfFile_c a0
+proc SetEndOfFile_asm2c public
+
+        Call_Asm_Stack1 SetEndOfFile_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SetEndOfFile_asm2c
+
+; (kernel32.dll)
+func SetEnvironmentVariableA_c a0, a1
+proc SetEnvironmentVariableA_asm2c public
+
+        Call_Asm_Stack2 SetEnvironmentVariableA_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SetEnvironmentVariableA_asm2c
+
+; (kernel32.dll)
+func SetHandleCount_c a0
+proc SetHandleCount_asm2c public
+
+        Call_Asm_Stack1 SetHandleCount_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SetHandleCount_asm2c
+
+; (user32.dll)
+func SetRect_c a0, a1, a2, a3, a4
+proc SetRect_asm2c public
+
+        Call_Asm_Stack5 SetRect_c
+
+        Call_Asm_Return 5
+
+endp ; end procedure SetRect_asm2c
+
+; (kernel32.dll)
+func SetStdHandle_c a0, a1
+proc SetStdHandle_asm2c public
+
+        Call_Asm_Stack2 SetStdHandle_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SetStdHandle_asm2c
+
+; (user32.dll)
+func SetWindowLongA_c a0, a1, a2
+proc SetWindowLongA_asm2c public
+
+        Call_Asm_Stack3 SetWindowLongA_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure SetWindowLongA_asm2c
+
+; (user32.dll)
+func SetWindowPos_c a0, a1, a2, a3, a4, a5, a6
+proc SetWindowPos_asm2c public
+
+        Call_Asm_Stack7 SetWindowPos_c
+
+        Call_Asm_Return 7
+
+endp ; end procedure SetWindowPos_asm2c
+
+; (user32.dll)
+func SystemParametersInfoA_c a0, a1, a2, a3
+proc SystemParametersInfoA_asm2c public
+
+        Call_Asm_Stack4 SystemParametersInfoA_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure SystemParametersInfoA_asm2c
+
+; (kernel32.dll)
+func TerminateProcess_c a0, a1
+proc TerminateProcess_asm2c public
+
+        Call_Asm_Stack2 TerminateProcess_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure TerminateProcess_asm2c
+
+; (kernel32.dll)
+func UnhandledExceptionFilter_c a0
+proc UnhandledExceptionFilter_asm2c public
+
+        Call_Asm_Stack1 UnhandledExceptionFilter_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure UnhandledExceptionFilter_asm2c
+
+; (kernel32.dll)
+func VirtualAlloc_c a0, a1, a2, a3
+proc VirtualAlloc_asm2c public
+
+        Call_Asm_Stack4 VirtualAlloc_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure VirtualAlloc_asm2c
+
+; (kernel32.dll)
+func VirtualFree_c a0, a1, a2
+proc VirtualFree_asm2c public
+
+        Call_Asm_Stack3 VirtualFree_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure VirtualFree_asm2c
+
+; (kernel32.dll)
+func WideCharToMultiByte_c a0, a1, a2, a3, a4, a5, a6, a7
+proc WideCharToMultiByte_asm2c public
+
+        Call_Asm_Stack8 WideCharToMultiByte_c
+
+        Call_Asm_Return 8
+
+endp ; end procedure WideCharToMultiByte_asm2c
+
+; (winmm.dll)
+func joyGetDevCapsA_c a0, a1, a2
+proc joyGetDevCapsA_asm2c public
+
+        Call_Asm_Stack3 joyGetDevCapsA_c
+
+        Call_Asm_Return 3
+
+endp ; end procedure joyGetDevCapsA_asm2c
+
+; (winmm.dll)
+func joyGetPosEx_c a0, a1
+proc joyGetPosEx_asm2c public
+
+        Call_Asm_Stack2 joyGetPosEx_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure joyGetPosEx_asm2c
+
+; (winmm.dll)
+func mciSendStringA_c a0, a1, a2, a3
+proc mciSendStringA_asm2c public
+
+        Call_Asm_Stack4 mciSendStringA_c
+
+        Call_Asm_Return 4
+
+endp ; end procedure mciSendStringA_asm2c
+
+; (winmm.dll)
+func timeBeginPeriod_c a0
+proc timeBeginPeriod_asm2c public
+
+        Call_Asm_Stack1 timeBeginPeriod_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure timeBeginPeriod_asm2c
+
+; (winmm.dll)
+func timeEndPeriod_c a0
+proc timeEndPeriod_asm2c public
+
+        Call_Asm_Stack1 timeEndPeriod_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure timeEndPeriod_asm2c
+
+; (winmm.dll)
+func timeKillEvent_c a0
+proc timeKillEvent_asm2c public
+
+        Call_Asm_Stack1 timeKillEvent_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure timeKillEvent_asm2c
+
+; (winmm.dll)
+func timeSetEvent_c a0, a1, a2, a3, a4
+proc timeSetEvent_asm2c public
+
+        Call_Asm_Stack5 timeSetEvent_c
+
+        Call_Asm_Return 5
+
+endp ; end procedure timeSetEvent_asm2c
+
+funcv IGN_FrameLimit_c
+funcv IGN_RunCrtInit_c
+funcv SR_CheckTimer_c
+funcv SR__nfree_c *ptr
+funcp SR__nmalloc_c size
+funcv SR_close_c handle
+funcv SR_fclose_c *stream
+func SR_filelength_c handle
+func SR_fopen_c a0, a1
+func SR_fprintf_c a0, a1
+func SR_fread_c a0, a1
+func SR_fscanf_c a0, a1
+func SR_fseek_c a0, a1
+func SR_fwrite_c a0, a1
+func SR_printf_c a0, a1
+func SR_read_c a0, a1
+func SR_sprintf_c a0, a1
+funcv ign_cr0_c
+funcv ign_ds_limit_c
+funcv ign_environ_c
+funcv ign_env_block_c
+funcv ign_idt_base_c $
+funcv ign_init_table_c $
+funcv ign_int86_no_c $
+funcv ign_int86_thunk_c $
+funcv ign_mode_info_stand_in_c $
+funcv ign_vga_window_c $
+func SR_open_c a0, a1
+; IGN_FrameLimit - frame rate limiter
+proc IGN_FrameLimit_asm2c public
+
+        Call_Asm_Stack0 IGN_FrameLimit_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure IGN_FrameLimit_asm2c
+
+; IGN_RunCrtInit - CRT initialization
+proc IGN_RunCrtInit_asm2c public
+
+        Call_Asm_Stack0 IGN_RunCrtInit_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure IGN_RunCrtInit_asm2c
+
+; SR_CheckTimer - timer check
+proc SR_CheckTimer_asm2c public
+
+        Call_Asm_Stack0 SR_CheckTimer_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure SR_CheckTimer_asm2c
+
+; SR__nfree - standard library free
+proc SR__nfree_asm2c public
+
+        Call_Asm_Stack1 SR__nfree_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SR__nfree_asm2c
+
+; SR__nmalloc - standard library malloc
+proc SR__nmalloc_asm2c public
+
+        Call_Asm_Stack1 SR__nmalloc_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SR__nmalloc_asm2c
+
+; SR_close - standard library close
+proc SR_close_asm2c public
+
+        Call_Asm_Stack1 SR_close_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SR_close_asm2c
+
+; SR_fclose - standard library fclose
+proc SR_fclose_asm2c public
+
+        Call_Asm_Stack1 SR_fclose_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SR_fclose_asm2c
+
+; SR_filelength - standard library filelength
+proc SR_filelength_asm2c public
+
+        Call_Asm_Stack1 SR_filelength_c
+
+        Call_Asm_Return 1
+
+endp ; end procedure SR_filelength_asm2c
+
+; SR_fopen - standard library fopen
+proc SR_fopen_asm2c public
+
+        Call_Asm_Stack2 SR_fopen_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fopen_asm2c
+
+; SR_fprintf - standard library fprintf
+proc SR_fprintf_asm2c public
+
+        Call_Asm_Stack2 SR_fprintf_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fprintf_asm2c
+
+; SR_fread - standard library fread
+proc SR_fread_asm2c public
+
+        Call_Asm_Stack2 SR_fread_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fread_asm2c
+
+; SR_fscanf - standard library fscanf
+proc SR_fscanf_asm2c public
+
+        Call_Asm_Stack2 SR_fscanf_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fscanf_asm2c
+
+; SR_fseek - standard library fseek
+proc SR_fseek_asm2c public
+
+        Call_Asm_Stack2 SR_fseek_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fseek_asm2c
+
+; SR_fwrite - standard library fwrite
+proc SR_fwrite_asm2c public
+
+        Call_Asm_Stack2 SR_fwrite_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_fwrite_asm2c
+
+; SR_open - standard library open
+proc SR_open_asm2c public
+
+        Call_Asm_Stack2 SR_open_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_open_asm2c
+
+; SR_printf - standard library printf
+proc SR_printf_asm2c public
+
+        Call_Asm_Stack2 SR_printf_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_printf_asm2c
+
+; SR_read - standard library read
+proc SR_read_asm2c public
+
+        Call_Asm_Stack2 SR_read_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_read_asm2c
+
+; SR_sprintf - standard library sprintf
+proc SR_sprintf_asm2c public
+
+        Call_Asm_Stack2 SR_sprintf_c
+
+        Call_Asm_Return 2
+
+endp ; end procedure SR_sprintf_asm2c
+
+; ign_cr0 - CR0 register shadow
+proc ign_cr0_asm2c public
+
+        Call_Asm_Stack0 ign_cr0_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_cr0_asm2c
+
+; ign_ds_limit - DS limit register shadow
+proc ign_ds_limit_asm2c public
+
+        Call_Asm_Stack0 ign_ds_limit_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_ds_limit_asm2c
+
+; ign_env_block - environment block pointer
+proc ign_env_block_asm2c public
+
+        Call_Asm_Stack0 ign_env_block_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_env_block_asm2c
+
+; ign_environ - environment block pointer
+proc ign_environ_asm2c public
+
+        Call_Asm_Stack0 ign_environ_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_environ_asm2c
+
+; ign_idt_base - IDT base register shadow
+proc ign_idt_base_asm2c public
+
+        Call_Asm_Stack0_cpu ign_idt_base_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_idt_base_asm2c
+
+; ign_init_table - initialization table pointer
+proc ign_init_table_asm2c public
+
+        Call_Asm_Stack0_cpu ign_init_table_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_init_table_asm2c
+
+; ign_int86_no - int 86h number
+proc ign_int86_no_asm2c public
+
+        Call_Asm_Stack0_cpu ign_int86_no_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_int86_no_asm2c
+
+; ign_int86_thunk - int 86h thunk
+proc ign_int86_thunk_asm2c public
+
+        Call_Asm_Stack0_cpu ign_int86_thunk_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_int86_thunk_asm2c
+
+; ign_mode_info_stand_in - mode info stand-in
+proc ign_mode_info_stand_in_asm2c public
+
+        Call_Asm_Stack0_cpu ign_mode_info_stand_in_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_mode_info_stand_in_asm2c
+
+; ign_vga_window - VGA window handle
+proc ign_vga_window_asm2c public
+
+        Call_Asm_Stack0_cpu ign_vga_window_c
+
+        Call_Asm_Return 0
+
+endp ; end procedure ign_vga_window_asm2c
+

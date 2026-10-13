@@ -30,7 +30,7 @@
 #include <stdio.h>
 
 #include "Game_defs.h"     /* CCALL */
-#include "IGN-file.h"
+#include "Game_vfs.h"      /* the DOS file layer this runtime shares with Game_vfs.c */
 
 /* The DOS/DPMI/DOS4GW, VGA, PIT, keyboard and guest-interrupt runtime.
  *
@@ -38,41 +38,16 @@
  * guest services (DPMI, mode 13h, the fake IDT behind `sidt`, the self-
  * modifying-code shadows of IGN-runtime.c, key_available/dos_blocking_getch,
  * the AIL PIT timer) still return TODO values.  The interface below is what
- * the rest of the port (main.c, IGN-proc*.c, IGN-sound.c) is written against. */
-
-/* DOS file handles: one table for both the INT 21h path (IGN-runtime.c) and
- * the host-side C library replacements (IGN-proc-vfs.c), so a handle from
- * either side means the same file to the other -- the game reads fileno()
- * out of a FILE and hands it to filelength(). */
-#define IGN_MAX_HANDLES 64
+ * the rest of the port (main.c, Game_vfs.c, IGN-sound.c) is written against. */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-int IGN_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size);
 /* IGN_WRITE_ROOT, else the game directory (ignfiles/ in the current directory
  * when the game data is not found); IGN_RuntimeInit calls it, and so may main
  * before it. */
 int IGN_SelectWriteRoot(void);
-const char *IGN_WriteRoot(void);
-/* The write root is the game directory: no overlay, one copy of each file. */
-int IGN_WriteRootIsDataRoot(void);
-int IGN_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in);
-void IGN_GameDirAdded(void *new_in, const char *host_path);
-int IGN_AttachHandle(ign_file *file);
-ign_file *IGN_HandleFile(int handle);
-/* A path on the CD drive: *on_cd = 1 and the file opened (NULL, errno set,
- * when it is missing or `write` is asked for -- the CD is read-only).
- * Otherwise *on_cd = 0. */
-ign_file *IGN_OpenCdFile(const char *dos_path, int write, int *on_cd);
-/* Opens dos_path as the game's fopen does (IGN-proc-vfs.c), with `kind` 'r',
- * 'w' or 'a' and `update` the '+': the CD, the write root or the game
- * directory.  NULL on failure; errno is EACCES for a write to the CD. */
-ign_file *IGN_OpenGameFile(const char *dos_path, char kind, int update);
-void IGN_ReleaseHandle(int handle);
-int IGN_TraceFileEnabled(void);
-void IGN_DumpGuestMemory(void);
 
 /* Host address of a real-mode (DOS memory) flat address, NULL outside it. */
 uint8_t *IGN_LowmemFlat(uint32_t flat);

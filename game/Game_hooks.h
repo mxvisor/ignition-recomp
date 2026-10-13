@@ -1,6 +1,5 @@
 /**
  *
- *  Copyright (C) 2016-2026 Roman Pauer
  *  Copyright (C) 2026 mxvisor
  *
  *  Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -23,34 +22,24 @@
  *
  */
 
-/* The pc audio: the device format IGN-sound.c opens SDL_mixer with.
- * 44.1 kHz stereo 16-bit is CD audio's own format, so the soundtrack plays
- * unconverted; the game's samples are converted to it. */
+/* What SR-SDK's runtime asks of this game. */
 
-#include "../Game_defs.h"
-#include "../Game_vars.h"
-#include "../audio.h"
+#ifndef _GAME_HOOKS_H_INCLUDED_
+#define _GAME_HOOKS_H_INCLUDED_
 
-void Init_Audio(void)
-{
-    Game_AudioFormat = AUDIO_S16SYS;
-    Game_AudioChannels = 2;
-    Game_AudioRate = 44100;
-    Game_AudioBufferSize = 1024;
-}
+/* argv[0] as DOS/4GW passes it to main_: the original's file name */
+#define GAME_MAIN_FILENAME "MAINDOS.EXE"
 
-void Init_Audio2(void)
-{
-}
+/* the game's name in the port's messages */
+#define GAME_NAME "Ignition"
+/* the port's environment variables: GAME_ENV("CD_IMAGE") is $IGN_CD_IMAGE */
+#define GAME_ENV(name) "IGN_" name
+/* the directory on the game's CD that tells a copy of the disc from an
+ * installed game (Game_cdrom.c) */
+#define GAME_CD_MARKER "BALTAZAR"
 
-int Config_Audio(char *str, char *param)
-{
-    (void)str;
-    (void)param;
+/* run in the flip thread before each frame is shown */
+#include "IGN-runtime.h"
+#define GAME_FLIP_HOOK() IGN_SyncVideo()
 
-    return 0;
-}
-
-void Cleanup_Audio(void)
-{
-}
+#endif /* _GAME_HOOKS_H_INCLUDED_ */

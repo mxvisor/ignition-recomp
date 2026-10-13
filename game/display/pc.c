@@ -31,9 +31,9 @@
  * palette is the game's DAC in 8-bit levels, set by IGN-runtime.c's port 3C9h
  * through Set_Palette_Value. */
 
-#include "../Game_defs.h"
+#include "Game_defs.h"
 #include "../Game_vars.h"
-#include "../display.h"
+#include "display.h"
 #include "palette32bgra.h"
 
 static void Set_Palette_Value2(uint32_t index, uint32_t r, uint32_t g, uint32_t b)

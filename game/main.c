@@ -29,6 +29,7 @@
 
 #include <SDL.h>
 
+#include "Game_android.h"
 #include "Game_defs.h"
 
 #define DEFINE_VARIABLES
@@ -42,10 +43,12 @@
 #include "input.h"
 #include "main.h"
 #include "IGN-runtime.h"
+#include "touchgamepad.h"
 
 #if defined(_WIN32)
 #include <windows.h>
 #endif
+
 
 void Game_SetMainArgs(int argc, char *argv[]);
 
@@ -201,6 +204,7 @@ static void Game_Display_Flip(void)
     SDL_SetRenderDrawColor(Game_Renderer, 0, 0, 0, 255);
     SDL_RenderClear(Game_Renderer);
     SDL_RenderCopy(Game_Renderer, source, NULL, &picture);
+    TouchGamepad_Draw();
     SDL_RenderPresent(Game_Renderer);
 }
 
@@ -446,8 +450,8 @@ static void Log_Open(void)
     int length;
 
     if ((has_stdout && has_stderr) || IGN_SelectWriteRoot() != 0) return;
-    CreateDirectoryA(IGN_WriteRoot(), NULL);
-    length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", IGN_WriteRoot());
+    CreateDirectoryA(Game_WriteRoot(), NULL);
+    length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", Game_WriteRoot());
     if (length < 0 || length >= (int)sizeof(Log_Path) || (log = fopen(Log_Path, "w")) == NULL)
     {
         Log_Path[0] = 0;
@@ -504,10 +508,63 @@ static void Log_Show(void)
     snprintf(text + strlen(text), sizeof(text) - strlen(text), "\r\nThe whole output is in %s", Log_Path);
     MessageBoxA(NULL, text, "Ignition", MB_OK | MB_ICONERROR);
 }
+
+/* An exception nobody handles ends the process without a word.  Write what
+ * is known (code, address with its module, registers, the faulting access,
+ * the stack) to the log, then let Windows go on. */
+static LONG WINAPI Crash_Filter(EXCEPTION_POINTERS *info)
+{
+    EXCEPTION_RECORD *record = info->ExceptionRecord;
+    CONTEXT *context = info->ContextRecord;
+    HMODULE module = NULL;
+    char name[MAX_PATH] = "?";
+    uintptr_t address = (uintptr_t)record->ExceptionAddress;
+
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)address, &module))
+    {
+        GetModuleFileNameA(module, name, sizeof(name));
+    }
+    fprintf(stderr, "\nCRASH: exception %08lx at %p (%s+%#llx)\n", (unsigned long)record->ExceptionCode,
+            record->ExceptionAddress, name, (unsigned long long)(address - (uintptr_t)module));
+    if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2)
+    {
+        fprintf(stderr, "  %s address %p\n", record->ExceptionInformation[0] == 0 ? "read of" : (record->ExceptionInformation[0] == 1 ? "write to" : "execute of"),
+                (void *)record->ExceptionInformation[1]);
+    }
+#if defined(_M_X64) || defined(__x86_64__)
+    fprintf(stderr, "  rax=%016llx rbx=%016llx rcx=%016llx rdx=%016llx\n  rsi=%016llx rdi=%016llx rbp=%016llx rsp=%016llx\n  r8 =%016llx r9 =%016llx r10=%016llx r11=%016llx\n  r12=%016llx r13=%016llx r14=%016llx r15=%016llx\n",
+            (unsigned long long)context->Rax, (unsigned long long)context->Rbx, (unsigned long long)context->Rcx, (unsigned long long)context->Rdx,
+            (unsigned long long)context->Rsi, (unsigned long long)context->Rdi, (unsigned long long)context->Rbp, (unsigned long long)context->Rsp,
+            (unsigned long long)context->R8, (unsigned long long)context->R9, (unsigned long long)context->R10, (unsigned long long)context->R11,
+            (unsigned long long)context->R12, (unsigned long long)context->R13, (unsigned long long)context->R14, (unsigned long long)context->R15);
+    {
+        const uintptr_t *stack = (const uintptr_t *)context->Rsp;
+        fprintf(stderr, "  stack (module+offset where the value points into a module):\n");
+        for (int index = 0; index < 64; index++)
+        {
+            HMODULE owner = NULL;
+            uintptr_t value;
+            if (IsBadReadPtr(&stack[index], sizeof(uintptr_t))) break;
+            value = stack[index];
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)value, &owner))
+            {
+                char owner_name[MAX_PATH] = "?";
+                GetModuleFileNameA(owner, owner_name, sizeof(owner_name));
+                fprintf(stderr, "    [%2d] %s+%#llx\n", index, owner_name, (unsigned long long)(value - (uintptr_t)owner));
+            }
+        }
+    }
+#endif
+    fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 #endif
 
 static int Game_Run(int argc, char *argv[])
 {
+    Game_Sound = 1;
+    Game_Music = 1;
+
     Init_Display();
     Init_Audio();
     Init_Input();
@@ -547,6 +604,7 @@ static int Game_Run(int argc, char *argv[])
         SDL_Quit();
         return 1;
     }
+    fprintf(stderr, "Guest pointer offset: 0x%llx\n", (unsigned long long)pointer_offset);
 #endif
 
     if (IGN_RuntimeInit() != 0)
@@ -577,6 +635,10 @@ int main(int argc, char *argv[])
 
 #if defined(_WIN32)
     Log_Open();
+    SetUnhandledExceptionFilter(Crash_Filter);
+#endif
+#if defined(__ANDROID__)
+    Game_AndroidSetup();
 #endif
     code = Game_Run(argc, argv);
 #if defined(_WIN32)

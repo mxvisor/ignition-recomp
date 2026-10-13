@@ -37,7 +37,7 @@
  *
  * AIL's timer service matters more than the sound: with a DIG driver the game
  * runs its per-frame tick as an AIL timer callback and reprograms the PIT
- * itself; IGN_AIL_TimerInterrupt and IGN_runtime.c's IGN_CallGuestTimerCallback
+ * itself; Game_AIL_TimerInterrupt and IGN_runtime.c's IGN_CallGuestTimerCallback
  * are where that is rebuilt. */
 
 #include <stdint.h>
@@ -50,7 +50,7 @@
 #include "Game_defs.h"
 #include "Game_vars.h"
 #include "IGN-runtime.h"
-#include "IGN-sound.h"
+#include "Game_sound.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,7 +60,7 @@ extern "C" {
 
 static int audio_open;
 
-int IGN_AudioInit(void)
+int Game_AudioInit(void)
 {
     int audio_rate;
     Uint16 audio_format;
@@ -82,7 +82,7 @@ int IGN_AudioInit(void)
     return 0;
 }
 
-void IGN_AudioDeinit(void)
+void Game_AudioDeinit(void)
 {
     if (!audio_open) return;
     Mix_HaltChannel(-1);
@@ -91,12 +91,12 @@ void IGN_AudioDeinit(void)
     audio_open = 0;
 }
 
-int IGN_AudioIsOpen(void)
+int Game_AudioIsOpen(void)
 {
     return audio_open;
 }
 
-void IGN_AIL_TimerInterrupt(void)
+void Game_AIL_TimerInterrupt(void)
 {
     /* TODO: advance AIL's timers and call the guest timer callbacks. */
 }

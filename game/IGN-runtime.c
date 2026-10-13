@@ -50,17 +50,24 @@
 #include <windows.h>
 #endif
 
+#ifdef PTROFS_64BIT
+#if !defined(_WIN32)
+#include <link.h>
+#endif
+#endif
+
 #include <SDL.h>
 
 #include "Game_memory.h"
 #include "Game_vars.h"
 #include "display.h"
-#include "IGN-cdrom.h"
-#include "IGN-music.h"
+#include "Game_cdrom.h"
+#include "Game_music.h"
 #include "IGN-sb.h"
-#include "IGN-sound.h"
+#include "Game_sound.h"
 #include "IGN-runtime.h"
-#include "llasm/llasm_cpu.h"
+#include "Game_dosmem.h"
+#include "llasm_cpu.h"
 
 #ifdef PTROFS_64BIT
 extern uint64_t pointer_offset;
@@ -82,7 +89,7 @@ extern "C" {
 
 static char write_root[4096] = ".";
 static int write_root_is_data_root = 1;
-static ign_file *handle_table[IGN_MAX_HANDLES];
+static game_file *handle_table[GAME_MAX_HANDLES];
 
 #define IGN_CF 0x0001u
 #define IGN_ZF 0x0040u
@@ -90,7 +97,6 @@ static ign_file *handle_table[IGN_MAX_HANDLES];
 #define IGN_KEY_QUEUE_SIZE 64
 #define IGN_RAW_KEY_QUEUE_SIZE 128
 #define IGN_PSP_SIZE 0x100u
-#define IGN_NULLPAGE_SIZE 0x10000u
 #define IGN_LOWMEM_BASE 0x10000u
 #define IGN_LOWMEM_SIZE 0x80000u
 #define IGN_ENV_OFFSET  0x100u
@@ -138,17 +144,8 @@ static char dos_find_dir[4096];
 static char dos_find_pattern[256];
 static int dos_find_active;
 static DIR *dos_find_stream;
-static uint8_t *psp_base;
-static uint8_t *lowmem_base;
-uint32_t ign_lowmem_bias;
 static int runtime_argc;
 static char **runtime_argv;
-static uint32_t lowmem_next;
-static uint32_t dpmi_last_block;
-/* The same address as llasm sees it: the game turns an allocated segment into
- * a pointer with `shl 4`, which only equals the block's address where low memory
- * sits at its real place, so the replacements load this instead. */
-uint32_t ign_dpmi_block;
 static uint8_t *framebuffer;
 /* VGA DAC as the game programs it through ports 3C7h/3C8h/3C9h: 6-bit R, G, B
  * per entry, kept apart from the display's 8-bit copy (Set_Palette_Value)
@@ -161,10 +158,73 @@ static uint8_t dac_read_component;
 static uint8_t dac_state; /* port 3C7h read: 0 after 3C8h (writing), 3 after 3C7h (reading) */
 static int guest_isr_running;
 
+#ifdef PTROFS_64BIT
+/* Code addresses live in the window form (host minus the pointer offset), so
+ * the valid targets are this module's executable segment, in window form. */
+#if defined(_WIN32)
+static int guest_code_address_valid(uint32_t target)
+{
+    static uintptr_t window_start;
+    static uintptr_t window_end;
+    static int ready;
+
+    if (!ready) {
+        MEMORY_BASIC_INFORMATION info;
+        uintptr_t self = (uintptr_t)&guest_code_address_valid;
+
+        if (VirtualQuery((const void *)self, &info, sizeof(info)) != 0 &&
+            (info.Protect & 0xf0) != 0) {
+            window_start = (uintptr_t)info.BaseAddress - pointer_offset;
+            window_end = window_start + info.RegionSize;
+        }
+        ready = 1;
+    }
+    return (uintptr_t)target >= window_start && (uintptr_t)target < window_end;
+}
+#else
+static int ign_find_text_segment(struct dl_phdr_info *info, size_t size, void *data)
+{
+    uintptr_t *range = (uintptr_t *)data;
+    uintptr_t self = (uintptr_t)&ign_find_text_segment;
+
+    (void)size;
+    for (unsigned int index = 0; index < (unsigned int)info->dlpi_phnum; index++) {
+        const ElfW(Phdr) *ph = &info->dlpi_phdr[index];
+        uintptr_t start = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
+
+        if ((ph->p_flags & PF_X) == 0) continue;
+        if (self < start || self >= start + ph->p_memsz) continue;
+        range[0] = start;
+        range[1] = start + ph->p_memsz;
+        return 1;
+    }
+    return 0;
+}
+
+static int guest_code_address_valid(uint32_t target)
+{
+    static uintptr_t window_start;
+    static uintptr_t window_end;
+    static int ready;
+
+    if (!ready) {
+        uintptr_t range[2] = {0, 0};
+
+        dl_iterate_phdr(ign_find_text_segment, range);
+        if (range[1] <= range[0]) return 0;
+        window_start = range[0] - pointer_offset;
+        window_end = range[1] - pointer_offset;
+        ready = 1;
+    }
+    return (uintptr_t)target >= window_start && (uintptr_t)target < window_end;
+}
+#endif
+#else
 static int guest_code_address_valid(uint32_t target)
 {
     return (target >= 0x10000000u && target < 0x11000000u);
 }
+#endif
 
 static int call_guest_proc(uint32_t target)
 {
@@ -190,7 +250,7 @@ static int call_guest_proc(uint32_t target)
     cpu->_ecx = target;
     cpu->_eflags = 0x3202u;
     cpu->_esp -= 3u * 4u;
-    memcpy((void *)(uintptr_t)cpu->_esp, iret_frame, sizeof(iret_frame));
+    memcpy((void *)GAME_GUEST32_TO_PTR(cpu->_esp), iret_frame, sizeof(iret_frame));
 
     guest_isr_running = 1;
     c_RunProcECX(cpu);
@@ -227,8 +287,8 @@ uint32_t ign_mode_info_stand_in;
 void IGN_RunCrtInit(void)
 {
     memset(mode_info_stand_in, 0xC3, sizeof(mode_info_stand_in));
-    ign_mode_info_stand_in = (uint32_t)(uintptr_t)mode_info_stand_in;
-    const uint8_t *table = (const uint8_t *)(uintptr_t)ign_init_table;
+    ign_mode_info_stand_in = GAME_PTR_TO_GUEST32(mode_info_stand_in);
+    const uint8_t *table = (const uint8_t *)GAME_GUEST32_TO_PTR(ign_init_table);
     unsigned int done[IGN_INIT_RECORDS] = {0};
     unsigned int count;
 
@@ -251,13 +311,13 @@ void IGN_RunCrtInit(void)
 static void *guest_ptr(uint32_t value)
 {
     if (value < IGN_PSP_SIZE) {
-        if (dpmi_last_block != 0 && value != 0x2cu && value != 0x5cu) {
-            return (void *)(uintptr_t)(dpmi_last_block + value);
+        if (Game_DosMemLastBlock != 0 && value != 0x2cu && value != 0x5cu) {
+            return (void *)GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + value);
         }
-        return (void *)(uintptr_t)(psp_base + value);
+        return (void *)(uintptr_t)(Game_DosMemBase() + value);
     }
 
-    return (void *)(uintptr_t)value;
+    return (void *)GAME_GUEST32_TO_PTR(value);
 }
 
 static uint16_t dos_error_from_errno(int value)
@@ -363,8 +423,13 @@ static int resolve_dir_nocase(const char *input_dir, char *resolved_dir, size_t 
 
                 if (!strcmp(current, "/"))
                     snprintf(next, sizeof(next), "/%s", entry->d_name);
-                else
-                    snprintf(next, sizeof(next), "%s/%s", current, entry->d_name);
+                else {
+                    int n = snprintf(next, sizeof(next), "%s/%s", current, entry->d_name);
+                    if (n < 0 || (size_t)n >= sizeof(next)) {
+                        closedir(dir);
+                        return -1;
+                    }
+                }
                 snprintf(current, sizeof(current), "%s", next);
                 found = 1;
                 break;
@@ -408,12 +473,13 @@ static int dos_findfirst(const char *dos_pattern, uint16_t attr)
 
     if (pattern != NULL && isalpha((unsigned char)pattern[0]) && pattern[1] == ':') pattern += 2;
 
-    if (IGN_ResolveDataPath(pattern, host_pattern, sizeof(host_pattern)) != 0) return -1;
+    if (Game_ResolveDataPath(pattern, host_pattern, sizeof(host_pattern)) != 0) return -1;
 
     slash = strrchr(host_pattern, '/');
     if (slash == NULL) {
         snprintf(dos_find_dir, sizeof(dos_find_dir), ".");
-        snprintf(dos_find_pattern, sizeof(dos_find_pattern), "%s", host_pattern);
+        int n = snprintf(dos_find_pattern, sizeof(dos_find_pattern), "%s", host_pattern);
+        if (n < 0 || (size_t)n >= sizeof(dos_find_pattern)) return -1;
     } else {
         *slash = '\0';
         snprintf(dos_find_dir, sizeof(dos_find_dir), "%s", host_pattern[0] != '\0' ? host_pattern : ".");
@@ -440,7 +506,12 @@ static int dos_findfirst(const char *dos_pattern, uint16_t attr)
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
         if (!match_name_nocase(entry->d_name, dos_find_pattern)) continue;
 
-        snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
+        int n = snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) {
+            closedir(dir);
+            dos_find_active = 0;
+            return -1;
+        }
         if (stat(full, &st) != 0) continue;
         dos_write_dta_result(entry->d_name, S_ISDIR(st.st_mode) ? 0x10u : 0x00u, (uint32_t)st.st_size);
         dos_find_active = 1;
@@ -466,7 +537,13 @@ static int dos_findnext(void)
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
         if (!match_name_nocase(entry->d_name, dos_find_pattern)) continue;
 
-        snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
+        int n = snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
+        if (n < 0 || (size_t)n >= sizeof(full)) {
+            closedir(dos_find_stream);
+            dos_find_stream = NULL;
+            dos_find_active = 0;
+            return -1;
+        }
         if (stat(full, &st) != 0) continue;
         dos_write_dta_result(entry->d_name, S_ISDIR(st.st_mode) ? 0x10u : 0x00u, (uint32_t)st.st_size);
         return 0;
@@ -570,11 +647,15 @@ static uint8_t *vga_window(uint32_t address, uint32_t size)
     return vga_window_buffer + (address - IGN_VGA_BASE);
 }
 
+/* DOS conventional memory is Game_DosMemInit's pool: its segments are those of
+ * [IGN_LOWMEM_BASE, +IGN_LOWMEM_SIZE).  The game turns a segment of a block
+ * DPMI 0100h gave it into a pointer itself in a few places, where
+ * instruction_replacements.sci loads Game_DosMemLastBlock instead.  The game
+ * reads neither the interrupt vector table nor the BIOS data area, so there
+ * is no null page. */
 static uint8_t *lowmem_flat(uint32_t flat)
 {
-    if (lowmem_base == NULL) return NULL;
-    if (flat < IGN_LOWMEM_BASE || flat >= IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) return NULL;
-    return lowmem_base + (flat - IGN_LOWMEM_BASE);
+    return Game_DosMemPtr(flat, 1);
 }
 
 /* A DMA address as the driver programmed it: the block's own address (the
@@ -582,145 +663,7 @@ static uint8_t *lowmem_flat(uint32_t flat)
  * DOS, its real-mode linear address. */
 uint8_t *IGN_LowmemFlat(uint32_t flat)
 {
-    uint32_t host = (uint32_t)(uintptr_t)lowmem_base;
-
-    if (lowmem_base != NULL && flat >= host && flat < host + IGN_LOWMEM_SIZE) return lowmem_base + (flat - host);
-    return lowmem_flat(flat);
-}
-
-static uint32_t lowmem_free_paragraphs(void)
-{
-    uint32_t available = (IGN_LOWMEM_SIZE - lowmem_next) / 16u;
-
-    return available > 0xffffu ? 0xffffu : available;
-}
-
-static uint32_t lowmem_alloc_paragraphs(uint32_t paragraphs, uint16_t *segment)
-{
-    uint32_t bytes = paragraphs * 16u;
-    uint32_t at = lowmem_next;
-
-    if (bytes == 0) bytes = 16;
-    at = (at + 15u) & ~15u;
-    if (at + bytes > IGN_LOWMEM_SIZE) return 0;
-
-    lowmem_next = at + bytes;
-    *segment = (uint16_t)((IGN_LOWMEM_BASE + at) >> 4);
-    dpmi_last_block = (uint32_t)(uintptr_t)(lowmem_base + at);
-    ign_dpmi_block = dpmi_last_block;
-    return 1;
-}
-
-/* The first 64 KiB is the DOS/BIOS null page: the interrupt vector table at
- * 0, the BIOS data area at 0x400 and the DOS data area at 0x5C. The extender
- * and the game write into it (vector chaining, PSP pointers, cursor state), so
- * it has to be real writable memory at its real addresses, exactly as it is
- * under DOS -- the arena above starts at 0x10000 and cannot stand in for it. */
-static uint8_t *null_page;
-
-static int null_page_init(void)
-{
-    static const uint16_t text_page_size = 80u * 25u * 2u;
-
-#if defined(_WIN32)
-    null_page = (uint8_t *)x86_malloc(IGN_NULLPAGE_SIZE);
-#else
-    void *fixed = mmap((void *)(uintptr_t)0, IGN_NULLPAGE_SIZE,
-                       PROT_READ | PROT_WRITE,
-                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
-                       -1, 0);
-    if (fixed != MAP_FAILED) {
-        null_page = (uint8_t *)fixed;
-    } else {
-        null_page = (uint8_t *)x86_malloc(IGN_NULLPAGE_SIZE);
-    }
-#endif
-    if (null_page == NULL) return -1;
-
-    /* Every vector points at the IRET stub the linker keeps at 0xC3 in .init:
-     * a program that chains to the "old" handler returns immediately instead of
-     * jumping to address 0. */
-    memset(null_page, 0xC3, 0x400);
-    for (unsigned int vector = 0; vector < 256u; vector++) {
-        null_page[vector * 4u + 0u] = 0xC3;
-        null_page[vector * 4u + 1u] = 0x00;
-        null_page[vector * 4u + 2u] = 0x00;
-        null_page[vector * 4u + 3u] = 0x00;
-    }
-
-    /* BIOS data area: 80x25 text mode 3, page 0, one 4 KB video page, cursor at
-     * the top left, no shift keys held, 640 KB of "conventional" memory. */
-    null_page[0x400] = 0x21;   /* equipment word: 80x25 colour, one floppy */
-    null_page[0x410] = 0x00;   /* equipment word high byte */
-    null_page[0x413] = 0x80;   /* base memory size, KB */
-    null_page[0x41a] = 0x00;   /* keyboard shift flags */
-    null_page[0x44c] = 0x03;   /* current video mode */
-    null_page[0x44d] = 80;     /* columns */
-    null_page[0x44e] = (uint8_t)text_page_size;
-    null_page[0x44f] = 0x00;   /* video page offset */
-    null_page[0x450] = 0x00;   /* active page */
-    null_page[0x451] = 0x00;   /* active page offset */
-    null_page[0x462] = 0x00;   /* active page offset, words */
-    null_page[0x463] = 0x00;   /* cursor row */
-    null_page[0x464] = 0x00;   /* cursor column */
-    null_page[0x465] = 0x00;   /* cursor shape start */
-    null_page[0x466] = 0x00;   /* cursor shape end */
-    null_page[0x467] = 0x00;
-    null_page[0x468] = 0x00;
-    null_page[0x46a] = 0x00;
-    null_page[0x470] = 0x00;
-    null_page[0x471] = 0x00;
-    null_page[0x472] = 0x00;
-    null_page[0x473] = 0x00;
-    null_page[0x475] = 0x03;   /* current drive: C: */
-    null_page[0x476] = 0x01;   /* number of diskettes */
-    null_page[0x484] = 24;     /* rows - 1 */
-    null_page[0x485] = 8;      /* character height */
-    null_page[0x486] = 0x00;
-    null_page[0x487] = 0x00;
-    null_page[0x4a4] = 0x00;
-
-    /* DOS data area: the PSP segment is the program's, 0x5C points at the
-     * default FCBs inside it, and 0x21 holds the JFT segment of the previous
-     * program, which DOS keeps for a program to chain to. */
-    null_page[0x5c] = 0x00;
-    null_page[0x5d] = 0x10;
-    null_page[0x5e] = 0x00;
-    null_page[0x5f] = 0x00;
-    null_page[0x60] = 0x00;
-    null_page[0x61] = 0x5c;
-    null_page[0x62] = 0x00;
-    null_page[0x63] = 0x10;
-    return 0;
-}
-
-static int lowmem_init(void)
-{
-    if (null_page_init() != 0) return -1;
-#if defined(_WIN32)
-    /* The game turns real-mode segments into flat addresses itself
-     * (segment << 4), so the block has to sit at its real address. */
-    lowmem_base = (uint8_t *)VirtualAlloc((void *)(uintptr_t)IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE,
-                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    if (lowmem_base == NULL) {
-        fprintf(stderr, "low memory at %#x not available (error %lu)\n", IGN_LOWMEM_BASE, (unsigned long)GetLastError());
-        lowmem_base = (uint8_t *)x86_malloc(IGN_LOWMEM_SIZE);
-    }
-#else
-    void *fixed = mmap((void *)(uintptr_t)IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE,
-                       PROT_READ | PROT_WRITE,
-                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
-                       -1, 0);
-    if (fixed != MAP_FAILED) {
-        lowmem_base = (uint8_t *)fixed;
-    } else {
-        lowmem_base = (uint8_t *)x86_malloc(IGN_LOWMEM_SIZE);
-    }
-#endif
-    if (lowmem_base == NULL) return -1;
-    psp_base = lowmem_base;
-    ign_lowmem_bias = (uint32_t)(uintptr_t)lowmem_base;
-    return 0;
+    return Game_DosMemPtr(flat, 1);
 }
 
 static int trace_int_enabled(void);
@@ -731,28 +674,28 @@ static void psp_write_command_tail(void)
     unsigned int pos = 0;
     unsigned int index;
 
-    if (psp_base == NULL) return;
+    if (Game_DosMemBase() == NULL) return;
 
-    memset(psp_base + 0x80, 0, 128);
+    memset(Game_DosMemBase() + 0x80, 0, 128);
 
     if (runtime_argc > 1 && runtime_argv != NULL) {
         for (index = 1; index < (unsigned int)runtime_argc; index++) {
             const char *arg = runtime_argv[index] != NULL ? runtime_argv[index] : "";
             while (*arg != '\0' && pos < 126) {
-                psp_base[0x81 + pos] = (uint8_t)*arg;
+                Game_DosMemBase()[0x81 + pos] = (uint8_t)*arg;
                 pos++;
                 arg++;
             }
             if (index + 1u < (unsigned int)runtime_argc && pos < 126) {
-                psp_base[0x81 + pos] = ' ';
+                Game_DosMemBase()[0x81 + pos] = ' ';
                 pos++;
             }
             if (pos >= 126) break;
         }
     }
 
-    psp_base[0x80] = (uint8_t)pos;
-    psp_base[0x81 + pos] = 0x0d;
+    Game_DosMemBase()[0x80] = (uint8_t)pos;
+    Game_DosMemBase()[0x81 + pos] = 0x0d;
 }
 
 static int enqueue_key(uint8_t scan, uint8_t ascii)
@@ -992,7 +935,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
     switch (frame_ah(frame)) {
         case 0x3c: {
             const char *path = (const char *)guest_ptr(frame->edx);
-            ign_file *file = IGN_OpenGameFile(path, 'w', 0);
+            game_file *file = Game_OpenGameFile(path, 'w', 0);
             int handle;
 
             if (file == NULL) {
@@ -1001,9 +944,9 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 return;
             }
 
-            handle = IGN_AttachHandle(file);
+            handle = Game_AttachHandle(file);
             if (handle < 0) {
-                ign_fclose(file);
+                game_fclose(file);
                 set_ax(frame, 4);
                 set_carry(frame, 1);
                 return;
@@ -1018,7 +961,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
             uint8_t mode = frame_al(frame) & 0x03u;
             char kind;
             int update;
-            ign_file *file;
+            game_file *file;
             int handle;
 
             if (dos_name_eq(path, "con")) {
@@ -1041,16 +984,16 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 update = 1;
             }
 
-            file = IGN_OpenGameFile(path, kind, update);
+            file = Game_OpenGameFile(path, kind, update);
             if (file == NULL) {
                 set_ax(frame, dos_error_from_errno(errno));
                 set_carry(frame, 1);
                 return;
             }
 
-            handle = IGN_AttachHandle(file);
+            handle = Game_AttachHandle(file);
             if (handle < 0) {
-                ign_fclose(file);
+                game_fclose(file);
                 set_ax(frame, 4);
                 set_carry(frame, 1);
                 return;
@@ -1062,27 +1005,27 @@ static void handle_dos_interrupt(interrupt_frame *frame)
         }
         case 0x3e: {
             int handle = frame_bx(frame);
-            ign_file *file;
+            game_file *file;
 
             if (handle <= 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
                 set_carry(frame, 0);
                 return;
             }
 
-            file = IGN_HandleFile(handle);
+            file = Game_HandleFile(handle);
             if (file == NULL) {
                 set_ax(frame, 6);
                 set_carry(frame, 1);
                 return;
             }
 
-            if (ign_fclose(file) != 0) {
+            if (game_fclose(file) != 0) {
                 set_ax(frame, dos_error_from_errno(errno));
                 set_carry(frame, 1);
                 return;
             }
 
-            IGN_ReleaseHandle(handle);
+            Game_ReleaseHandle(handle);
             set_carry(frame, 0);
             return;
         }
@@ -1090,7 +1033,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
             int handle = frame_bx(frame);
             uint16_t count = (uint16_t)frame->ecx;
             void *buffer = guest_ptr(frame->edx);
-            ign_file *file;
+            game_file *file;
             size_t done;
 
             if (handle <= 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
@@ -1099,16 +1042,16 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 return;
             }
 
-            file = IGN_HandleFile(handle);
+            file = Game_HandleFile(handle);
             if (file == NULL) {
                 set_ax(frame, 6);
                 set_carry(frame, 1);
                 return;
             }
 
-            done = ign_fread(buffer, count, file);
-            if (done < count && ign_ferror(file)) {
-                ign_clearerr(file);
+            done = game_fread(buffer, count, file);
+            if (done < count && game_ferror(file)) {
+                game_clearerr(file);
                 set_ax(frame, 5);
                 set_carry(frame, 1);
                 return;
@@ -1122,7 +1065,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
             int handle = frame_bx(frame);
             uint16_t count = (uint16_t)frame->ecx;
             const uint8_t *buffer = (const uint8_t *)guest_ptr(frame->edx);
-            ign_file *file;
+            game_file *file;
             size_t done;
 
             if (handle == 1 || handle == 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
@@ -1134,14 +1077,14 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 return;
             }
 
-            file = IGN_HandleFile(handle);
+            file = Game_HandleFile(handle);
             if (file == NULL) {
                 set_ax(frame, 6);
                 set_carry(frame, 1);
                 return;
             }
 
-            done = ign_fwrite(buffer, count, file);
+            done = game_fwrite(buffer, count, file);
             if (done != count) {
                 set_ax(frame, 5);
                 set_carry(frame, 1);
@@ -1158,7 +1101,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
             int whence;
             int32_t offset = (int32_t)(((uint32_t)(frame->ecx & 0xffffu) << 16) | (frame->edx & 0xffffu));
             long position;
-            ign_file *file;
+            game_file *file;
 
             if (whence_code == 0) whence = SEEK_SET;
             else if (whence_code == 1) whence = SEEK_CUR;
@@ -1169,20 +1112,20 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 return;
             }
 
-            file = IGN_HandleFile(handle);
+            file = Game_HandleFile(handle);
             if (file == NULL) {
                 set_ax(frame, 6);
                 set_carry(frame, 1);
                 return;
             }
 
-            if (ign_fseek(file, offset, whence) != 0) {
+            if (game_fseek(file, offset, whence) != 0) {
                 set_ax(frame, 1);
                 set_carry(frame, 1);
                 return;
             }
 
-            position = ign_ftell(file);
+            position = game_ftell(file);
             if (position < 0) {
                 set_ax(frame, 1);
                 set_carry(frame, 1);
@@ -1269,7 +1212,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
              * largest free block, which is what sizes the structures carved
              * out afterwards. */
             uint16_t block = frame_bx(frame);
-            uint32_t available = lowmem_free_paragraphs();
+            uint32_t available = Game_DosMemFreeParagraphs();
 
             set_ax(frame, block);
             set_bx(frame, (uint16_t)available);
@@ -1370,11 +1313,11 @@ static void handle_dos_interrupt(interrupt_frame *frame)
                 set_carry(frame, 0);
                 return;
             }
-            if (lowmem_alloc_paragraphs(frame_bx(frame), &segment)) {
+            if (Game_DosMemAlloc(frame_bx(frame), &segment)) {
                 set_ax(frame, segment);
                 set_carry(frame, 0);
             } else {
-                set_bx(frame, (uint16_t)lowmem_free_paragraphs());
+                set_bx(frame, (uint16_t)Game_DosMemFreeParagraphs());
                 set_ax(frame, 8);
                 set_carry(frame, 1);
             }
@@ -1410,7 +1353,7 @@ static void handle_dos_interrupt(interrupt_frame *frame)
 /* MSCDEX device driver request (INT 2Fh AX=1510h): ES:BX is the request
  * header (command at +2, status at +3).  IOCTL input (3) answers from the
  * cue sheet's table of contents, PLAY/STOP/RESUME AUDIO (84h/85h/88h) go to
- * IGN-music.c; Red Book MSF is the frame count plus the 150-frame lead-in. */
+ * Game_music.c; Red Book MSF is the frame count plus the 150-frame lead-in. */
 static uint32_t cd_msf(int32_t frames)
 {
     frames += 150;
@@ -1439,7 +1382,7 @@ static void mscdex_request(uint32_t *regs)
         uint32_t playing_left;
 
         /* the busy bit tells the game audio is still playing */
-        if (IGN_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused) && !playing_paused)
+        if (Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused) && !playing_paused)
             *(uint16_t *)(request + 3) = 0x0300;
     }
     if (trace_int_enabled()) fprintf(stderr, "  mscdex request cmd=%02x sub=%02x\n", command, control != NULL ? control[0] : 0xff);
@@ -1448,11 +1391,11 @@ static void mscdex_request(uint32_t *regs)
         const uint32_t sectors = *(uint32_t *)(request + 0x12);
         if (request[0x0d] == 1) start = cd_msf_to_frames((uint32_t)start);
         int track = 0;
-        if (IGN_CdTocRange(&first, &last, &leadout) == 0) {
+        if (Game_CdTocRange(&first, &last, &leadout) == 0) {
             for (int candidate = first; candidate <= last; candidate++) {
                 int32_t at;
                 int audio;
-                if (IGN_CdTrackInfo(candidate, &at, &audio) == 0 && audio && at <= start) track = candidate;
+                if (Game_CdTrackInfo(candidate, &at, &audio) == 0 && audio && at <= start) track = candidate;
             }
         }
         if (trace_int_enabled()) fprintf(stderr, "  play mode=%u start=%d sectors=%u -> track %d\n", request[0x0d], start, sectors, track);
@@ -1462,14 +1405,14 @@ static void mscdex_request(uint32_t *regs)
         }
         int32_t at;
         int audio;
-        IGN_CdTrackInfo(track, &at, &audio);
-        IGN_MusicPlay(track, (uint32_t)(start - at), sectors);
+        Game_CdTrackInfo(track, &at, &audio);
+        Game_MusicPlay(track, (uint32_t)(start - at), sectors);
     } else if (command == 0x85) {
-        IGN_MusicStop();
+        Game_MusicStop();
     } else if (command == 0x88) {
-        IGN_MusicResume();
+        Game_MusicResume();
     } else if (command == 0x03 && control != NULL) {
-        const int have_toc = IGN_CdTocRange(&first, &last, &leadout) == 0;
+        const int have_toc = Game_CdTocRange(&first, &last, &leadout) == 0;
         switch (control[0]) {
             case 0x06: *(uint32_t *)(control + 1) = 0x00000200u; break;     /* device status: Red Book audio */
             case 0x08: *(uint32_t *)(control + 1) = (uint32_t)leadout; break; /* volume size, sectors */
@@ -1483,7 +1426,7 @@ static void mscdex_request(uint32_t *regs)
             case 0x0b: {
                 int32_t at;
                 int audio;
-                if (IGN_CdTrackInfo(control[1], &at, &audio) != 0) { *(uint16_t *)(request + 3) = 0x810f; break; }
+                if (Game_CdTrackInfo(control[1], &at, &audio) != 0) { *(uint16_t *)(request + 3) = 0x810f; break; }
                 *(uint32_t *)(control + 2) = cd_msf(at);
                 control[6] = audio ? 0x00 : 0x40;
                 break;
@@ -1496,12 +1439,12 @@ static void mscdex_request(uint32_t *regs)
                 uint32_t playing_left, msf;
                 int audio;
 
-                if (!IGN_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused)) {
+                if (!Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused)) {
                     control[1] = 0x10; control[2] = 0; control[3] = 0;
                     memset(control + 4, 0, 8);
                     break;
                 }
-                IGN_CdTrackInfo(playing_track, &at, &audio);
+                Game_CdTrackInfo(playing_track, &at, &audio);
                 control[1] = 0x10;
                 control[2] = (uint8_t)playing_track;
                 control[3] = 1;
@@ -1516,7 +1459,7 @@ static void mscdex_request(uint32_t *regs)
                 int playing_track, playing_paused;
                 int32_t playing_frame;
                 uint32_t playing_left;
-                const int active = IGN_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused);
+                const int active = Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused);
 
                 *(uint16_t *)(control + 1) = (active && playing_paused) ? 1u : 0u;
                 *(uint32_t *)(control + 3) = active ? cd_msf(playing_frame) : 0;
@@ -1547,7 +1490,7 @@ static void handle_dpmi_interrupt(interrupt_frame *frame)
             map[3] = (uint8_t)(IGN_LOWMEM_SIZE >> 24);
             map[4] = 1; /* used: the flat model has no separate host space */
             memset(map + 5, 0, 15);
-            set_bx(frame, (uint16_t)lowmem_free_paragraphs());
+            set_bx(frame, (uint16_t)Game_DosMemFreeParagraphs());
             set_cx(frame, frame->edi);
             set_carry(frame, 0);
             return;
@@ -1638,7 +1581,7 @@ static void handle_dpmi_interrupt(interrupt_frame *frame)
         }
         case 0x0100: {
             uint16_t segment;
-            if (lowmem_alloc_paragraphs(frame_bx(frame), &segment)) {
+            if (Game_DosMemAlloc(frame_bx(frame), &segment)) {
                 set_ax(frame, segment);
                 set_dx(frame, segment);
                 set_carry(frame, 0);
@@ -1705,11 +1648,11 @@ static void handle_dpmi_interrupt(interrupt_frame *frame)
              * tell (no paging, no separate linear space), the rest reserved,
              * all ones. */
             uint8_t *structure = (uint8_t *)guest_ptr(frame->edi);
-            const uint32_t pages = (IGN_LOWMEM_SIZE - lowmem_next) / 4096u;
+            const uint32_t pages = Game_DosMemFreeBytes() / 4096u;
             memset(structure, 0xff, 0x30);
-            structure[0x00] = (uint8_t)((IGN_LOWMEM_SIZE - lowmem_next) >> 8);
-            structure[0x01] = (uint8_t)((IGN_LOWMEM_SIZE - lowmem_next) >> 16);
-            structure[0x02] = (uint8_t)((IGN_LOWMEM_SIZE - lowmem_next) >> 24);
+            structure[0x00] = (uint8_t)(Game_DosMemFreeBytes() >> 8);
+            structure[0x01] = (uint8_t)(Game_DosMemFreeBytes() >> 16);
+            structure[0x02] = (uint8_t)(Game_DosMemFreeBytes() >> 24);
             structure[0x04] = (uint8_t)(pages >> 8);
             structure[0x05] = (uint8_t)(pages >> 16);
             structure[0x08] = structure[0x04];
@@ -1758,6 +1701,140 @@ static uint8_t *ign_obj2_data_base = NULL;
 static uint8_t ign_idt[2048];
 uint32_t ign_idt_base;
 
+/* One clock behind both the BIOS tick count (INT 1Ah) and PIT channel 0: the
+ * PIT frequency, counted from local midnight. The game combines the two (the
+ * BIOS ticks plus the fraction the counter has reached), so the tick has to
+ * advance exactly when the 16-bit counter wraps. */
+static uint64_t pit_clock_now(void)
+{
+    /* SDL's counter rather than clock_gettime: on Windows that call comes from
+     * libwinpthread, and an older copy of that DLL lacks clock_gettime64. */
+    static uint64_t base;
+    static int have_base;
+    const uint64_t counter = SDL_GetPerformanceCounter();
+    const uint64_t frequency = SDL_GetPerformanceFrequency();
+    const uint64_t elapsed = (counter / frequency) * 1193182ull + (counter % frequency) * 1193182ull / frequency;
+
+    if (!have_base) {
+        const time_t now = time(NULL);
+        struct tm local;
+
+#ifdef _WIN32
+        localtime_s(&local, &now);
+#else
+        localtime_r(&now, &local);
+#endif
+        base = ((uint64_t)local.tm_hour * 3600u + (uint64_t)local.tm_min * 60u + (uint64_t)local.tm_sec) * 1193182ull - elapsed;
+        have_base = 1;
+    }
+    return base + elapsed;
+}
+
+/* The animation player's frame decoder. The original keeps it as machine code
+ * in its data object, which the recompiler does not translate, so the 255-opcode
+ * stream is decoded here: EAX points at the player record (packed: frame buffer
+ * at +4, frame count word at +8, loop word at +0xA, frame counter word at +0x14,
+ * start of the stream at +0x1A, read position at +0x1E). The frame is a delta
+ * painted into the persistent buffer; the result in EAX is 0 when the clip is
+ * over and does not loop, else 1, and -1 when the record is not open. */
+void CCALL ign_cdp_decode(_cpu *cpu)
+{
+    uint8_t *record = (uint8_t *)GAME_GUEST32_TO_PTR(cpu->_eax);
+    uint32_t stream_at, buffer_at;
+    const uint8_t *src;
+    uint8_t *dst;
+    uint32_t open;
+    uint16_t frames, counter, loop;
+
+    memcpy(&open, record + 0x16, 4);
+    if (open == 0) {
+        cpu->_eax = 0xffffffffu;
+        return;
+    }
+    memcpy(&stream_at, record + 0x1e, 4);
+    memcpy(&buffer_at, record + 4, 4);
+    src = (const uint8_t *)GAME_GUEST32_TO_PTR(stream_at);
+    dst = (uint8_t *)GAME_GUEST32_TO_PTR(buffer_at);
+
+    for (;;) {
+        const uint8_t code = *src++;
+
+        if (code < 246) {
+            *dst++ = code;
+        } else if (code == 246) {
+            *dst++ = *src++;
+        } else if (code <= 250) {
+            dst += code - 245;
+        } else if (code == 251) {
+            dst += *src++;
+        } else if (code == 252) {
+            uint16_t skip;
+            memcpy(&skip, src, 2);
+            src += 2;
+            dst += skip;
+        } else if (code == 253) {
+            uint8_t count = src[0];
+            const uint8_t value = src[1];
+            src += 2;
+            do { *dst++ = value; } while (--count != 0);
+        } else if (code == 254) {
+            uint16_t count;
+            memcpy(&count, src, 2);
+            src += 2;
+            {
+                const uint8_t value = *src++;
+                do { *dst++ = value; } while (--count != 0);
+            }
+        } else {
+            break;
+        }
+    }
+
+    stream_at = GAME_PTR_TO_GUEST32(src);
+    memcpy(record + 0x1e, &stream_at, 4);
+    memcpy(&counter, record + 0x14, 2);
+    counter++;
+    memcpy(&frames, record + 8, 2);
+    cpu->_eax = 1;
+    if (frames == counter) {
+        memcpy(record + 0x1e, record + 0x1a, 4);
+        counter = 0;
+        memcpy(&loop, record + 0xa, 2);
+        if (loop != 1) cpu->_eax = 0;
+    }
+    memcpy(record + 0x14, &counter, 2);
+}
+
+/* Frame limiter, run at the start of the game's per-frame step. The original
+ * paces itself on nothing but its own speed and scales every movement by the
+ * measured frame time, so left alone the port spins at over a thousand frames a
+ * second. 70 Hz is the refresh rate of VGA mode 13h; IGN_FPS overrides it. */
+void IGN_FrameLimit(void)
+{
+    static uint64_t next;
+    static uint64_t period;
+    const uint64_t frequency = SDL_GetPerformanceFrequency();
+    uint64_t now = SDL_GetPerformanceCounter();
+
+    if (period == 0) {
+        const char *text = getenv("IGN_FPS");
+        int fps = (text != NULL) ? atoi(text) : 70;
+
+        if (fps < 1) fps = 70;
+        period = frequency / (uint64_t)fps;
+        next = now;
+    }
+    if (now < next) {
+        const uint64_t wait_ms = (next - now) * 1000u / frequency;
+
+        if (wait_ms > 1u) SDL_Delay((uint32_t)(wait_ms - 1u));
+        while ((now = SDL_GetPerformanceCounter()) < next) { }
+    }
+    next += period;
+    /* after a stall (loading, a window drag) start over rather than catch up */
+    if (now > next + 4u * period) next = now + period;
+}
+
 /* Called by every ACTION_* macro (see llasm/macros.llinc) at guest backward
  * jumps and calls, so a pending hardware interrupt can be taken between guest
  * instructions once the interrupt vectors are wired. */
@@ -1767,7 +1844,7 @@ void SR_CheckTimer(void)
     const uint32_t now = SDL_GetTicks();
 
     IGN_DrainEventKeys();
-    if (now - last_present >= 33u) {
+    if (now - last_present >= 14u) {
         IGN_RequestPresent();
         last_present = now;
     }
@@ -1913,17 +1990,8 @@ static void dispatch_interrupt(const uint8_t IntNum, void *regs)
         case 0x1a:
             if (frame_ah(frame) == 0) {
                 /* BIOS clock: ticks since midnight at 18.2065 Hz (1193182 / 65536) */
-                const time_t now = time(NULL);
-                struct tm local;
-                uint64_t ticks;
+                const uint64_t ticks = pit_clock_now() >> 16;
 
-#ifdef _WIN32
-                localtime_s(&local, &now);
-#else
-                localtime_r(&now, &local);
-#endif
-                ticks = ((uint64_t)local.tm_hour * 3600u + (uint64_t)local.tm_min * 60u + (uint64_t)local.tm_sec) * 1193182ull / 65536ull;
-                ticks += (uint64_t)(SDL_GetTicks() % 1000u) * 1193182ull / 65536ull / 1000u;
                 frame->ecx = (uint32_t)(ticks >> 16) & 0xffffu;
                 frame->edx = (uint32_t)ticks & 0xffffu;
                 set_al(frame, 0);
@@ -1991,13 +2059,7 @@ static int pit_read_hi;
 
 static uint16_t pit_counter_now(void)
 {
-    /* SDL's counter rather than clock_gettime: on Windows that call comes from
-     * libwinpthread, and an older copy of that DLL lacks clock_gettime64. */
-    uint64_t counter = SDL_GetPerformanceCounter();
-    uint64_t frequency = SDL_GetPerformanceFrequency();
-    uint64_t ticks = (counter / frequency) * 1193182ull + (counter % frequency) * 1193182ull / frequency;
-
-    return (uint16_t)(0xffffu - (uint16_t)ticks);
+    return (uint16_t)(0xffffu - (uint16_t)pit_clock_now());
 }
 
 /* llasm hardware procedure stubs — TODO until the real runtime is in place. */
@@ -2102,6 +2164,7 @@ void CCALL X86_OutPortProcedure(uint16_t port, uint32_t size, uint32_t value)
 uint32_t CCALL X86_ReadFsDword(uint32_t addr)
 {
     /* TODO: FS segment */
+    (void)addr;
     return 0;
 }
 void CCALL X86_WriteFsDword(uint32_t addr, uint32_t value)
@@ -2122,18 +2185,18 @@ static int trace_mem_enabled(void)
 
 uint32_t CCALL X86_ReadMemProcedure(uint32_t address, uint32_t size)
 {
-    uint32_t target = 0;
+    uintptr_t target = 0;
 
     if (trace_mem_enabled()) printf("HOST read  address=0x%08x size=%u\n", address, size);
 
     if (address < IGN_PSP_SIZE) {
-        if (dpmi_last_block != 0 && address != 0x2cu && address != 0x5cu) target = dpmi_last_block + address;
-        else target = (uint32_t)(uintptr_t)psp_base + address;
+        if (Game_DosMemLastBlock != 0 && address != 0x2cu && address != 0x5cu) target = GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + address);
+        else target = (uintptr_t)Game_DosMemBase() + address;
     }
 
     if (target != 0) {
         uint32_t value = 0;
-        memcpy(&value, (void *)(uintptr_t)target, size);
+        memcpy(&value, (const void *)target, size);
         return value;
     }
 
@@ -2150,17 +2213,17 @@ uint32_t CCALL X86_ReadMemProcedure(uint32_t address, uint32_t size)
 }
 void CCALL X86_WriteMemProcedure(uint32_t address, uint32_t size, uint32_t value)
 {
-    uint32_t target = 0;
+    uintptr_t target = 0;
 
     if (trace_mem_enabled()) printf("HOST write address=0x%08x size=%u value=0x%08x\n", address, size, value);
 
     if (address < IGN_PSP_SIZE) {
-        if (dpmi_last_block != 0 && address != 0x2cu && address != 0x5cu) target = dpmi_last_block + address;
-        else target = (uint32_t)(uintptr_t)psp_base + address;
+        if (Game_DosMemLastBlock != 0 && address != 0x2cu && address != 0x5cu) target = GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + address);
+        else target = (uintptr_t)Game_DosMemBase() + address;
     }
 
     if (target != 0) {
-        memcpy((void *)(uintptr_t)target, &value, size);
+        memcpy((void *)target, &value, size);
         return;
     }
 
@@ -2173,12 +2236,6 @@ static const char *data_root(void)
 {
     const char *dir = getenv("IGN_DATA_DIR");
     return (dir != NULL && dir[0] != '\0') ? dir : ".";
-}
-
-static int is_directory(const char *path)
-{
-    struct stat st;
-    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
 int IGN_SelectWriteRoot(void)
@@ -2197,17 +2254,17 @@ int IGN_SelectWriteRoot(void)
     return 0;
 }
 
-const char *IGN_WriteRoot(void)
+const char *Game_WriteRoot(void)
 {
     return write_root;
 }
 
-int IGN_WriteRootIsDataRoot(void)
+int Game_WriteRootIsDataRoot(void)
 {
     return write_root_is_data_root;
 }
 
-int IGN_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size)
+int Game_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size)
 {
     const char *dir = data_root();
     size_t i;
@@ -2227,7 +2284,7 @@ int IGN_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_
     return 0;
 }
 
-int IGN_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in)
+int Game_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in)
 {
     const char *base = dos_path;
 
@@ -2242,19 +2299,19 @@ int IGN_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path
     return 0;
 }
 
-void IGN_GameDirAdded(void *new_in, const char *host_path)
+void Game_GameDirAdded(void *new_in, const char *host_path)
 {
     (void)new_in;
     (void)host_path;
 }
 
-int IGN_AttachHandle(ign_file *file)
+int Game_AttachHandle(game_file *file)
 {
     int index;
 
     if (file == NULL) return -1;
 
-    for (index = IGN_HANDLE_NUL + 1; index < IGN_MAX_HANDLES; index++) {
+    for (index = IGN_HANDLE_NUL + 1; index < GAME_MAX_HANDLES; index++) {
         if (handle_table[index] == NULL) {
             handle_table[index] = file;
             return index;
@@ -2264,31 +2321,31 @@ int IGN_AttachHandle(ign_file *file)
     return -1;
 }
 
-ign_file *IGN_HandleFile(int handle)
+game_file *Game_HandleFile(int handle)
 {
-    if (handle < 0 || handle >= IGN_MAX_HANDLES) return NULL;
+    if (handle < 0 || handle >= GAME_MAX_HANDLES) return NULL;
     return handle_table[handle];
 }
 
-void IGN_ReleaseHandle(int handle)
+void Game_ReleaseHandle(int handle)
 {
-    if (handle >= 0 && handle < IGN_MAX_HANDLES) handle_table[handle] = NULL;
+    if (handle >= 0 && handle < GAME_MAX_HANDLES) handle_table[handle] = NULL;
 }
 
-ign_file *IGN_OpenCdFile(const char *dos_path, int write, int *on_cd)
+game_file *Game_OpenCdFile(const char *dos_path, int write, int *on_cd)
 {
-    ign_file *file;
+    game_file *file;
 
     if (on_cd != NULL) *on_cd = 0;
 
-    if (!IGN_CdPresent()) return NULL;
+    if (!Game_CdPresent()) return NULL;
 
     if (write) {
         errno = EACCES;
         return NULL;
     }
 
-    file = IGN_CdOpen(dos_path);
+    file = Game_CdOpen(dos_path);
     if (file != NULL) {
         if (on_cd != NULL) *on_cd = 1;
         return file;
@@ -2299,7 +2356,7 @@ ign_file *IGN_OpenCdFile(const char *dos_path, int write, int *on_cd)
     return NULL;
 }
 
-int IGN_TraceFileEnabled(void)
+int Game_TraceFileEnabled(void)
 {
     static int enabled = -1;
 
@@ -2307,7 +2364,7 @@ int IGN_TraceFileEnabled(void)
     return enabled;
 }
 
-void IGN_DumpGuestMemory(void)
+void Game_DumpGuestMemory(void)
 {
     /* TODO: obj0+obj1+obj2 for a crash report. */
 }
@@ -2406,7 +2463,7 @@ uint8_t dos_scan_to_ascii(uint8_t scan_code)
 static LONG WINAPI crash_report(EXCEPTION_POINTERS *info)
 {
     _cpu *cpu = x86_initialize_cpu();
-    const uint32_t *stack = (const uint32_t *)(uintptr_t)cpu->_esp;
+    const uint32_t *stack = (const uint32_t *)(uintptr_t)(pointer_offset + cpu->_esp);
     unsigned int index;
 
     fprintf(stderr, "crash %08lx at %p, address %p\n", (unsigned long)info->ExceptionRecord->ExceptionCode,
@@ -2430,28 +2487,32 @@ int IGN_RuntimeInit(void)
     uint16_t env_segment;
     const char *data_dir;
 
-    ign_idt_base = (uint32_t)(uintptr_t)ign_idt;
+    ign_idt_base = GAME_PTR_TO_GUEST32(ign_idt);
     ign_ds_limit = 0x00ffffffu;
     Game_FrameBuffer = (uint8_t *)x86_malloc(IGN_VIDEO_MEMORY);
-    if (Game_FrameBuffer == NULL) return -1;
+    if (Game_FrameBuffer == NULL) {
+        fprintf(stderr, "Ignition: video memory allocation failed (%u bytes)\n", IGN_VIDEO_MEMORY);
+        return -1;
+    }
     memset(Game_FrameBuffer, 0, IGN_VIDEO_MEMORY);
     framebuffer = (uint8_t *)Game_FrameBuffer;
     vga_window_buffer = (uint8_t *)x86_malloc(IGN_VGA_WINDOW);
-    if (vga_window_buffer == NULL) return -1;
-    memset(vga_window_buffer, 0, IGN_VGA_WINDOW);
-    ign_vga_window = (uint32_t)(uintptr_t)vga_window_buffer;
-
-    if (lowmem_init() != 0) {
+    if (vga_window_buffer == NULL) {
+        fprintf(stderr, "Ignition: VGA window allocation failed (%u bytes)\n", IGN_VGA_WINDOW);
         return -1;
     }
-    ign_env_block = (uint32_t)(uintptr_t)(lowmem_base + IGN_ENV_OFFSET);
+    memset(vga_window_buffer, 0, IGN_VGA_WINDOW);
+    ign_vga_window = GAME_PTR_TO_GUEST32(vga_window_buffer);
+
+    if (Game_DosMemInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START) != 0) {
+        fprintf(stderr, "Ignition: could not map low memory\n");
+        return -1;
+    }
+    ign_env_block = GAME_PTR_TO_GUEST32(Game_DosMemBase() + IGN_ENV_OFFSET);
     environ_array[0] = ign_env_block;
     environ_array[1] = 0;
-    ign_environ = (uint32_t)(uintptr_t)environ_array;
+    ign_environ = GAME_PTR_TO_GUEST32(environ_array);
 
-    memset(lowmem_base, 0, IGN_LOWMEM_SIZE);
-    lowmem_next = IGN_ARENA_START;
-    dpmi_last_block = 0;
     key_read = 0;
     key_write = 0;
     key_raw_read = 0;
@@ -2461,13 +2522,12 @@ int IGN_RuntimeInit(void)
     memset(handle_table, 0, sizeof(handle_table));
 
     psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
-    memcpy(psp_base + 0x5c, &psp_top, sizeof(psp_top));
+    memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
     env_segment = (uint16_t)((IGN_LOWMEM_BASE + IGN_ENV_OFFSET) >> 4);
-    memcpy(psp_base + 0x2c, &env_segment, sizeof(env_segment));
+    memcpy(Game_DosMemBase() + 0x2c, &env_segment, sizeof(env_segment));
     /* DOS environment block: the card the game's sound driver looks for in
      * BLASTER, then the terminating NUL. */
-    memset(lowmem_base + IGN_ENV_OFFSET, 0, 0x100);
-    memcpy(lowmem_base + IGN_ENV_OFFSET, IGN_SB_BLASTER, sizeof(IGN_SB_BLASTER));
+    memcpy(Game_DosMemBase() + IGN_ENV_OFFSET, IGN_SB_BLASTER, sizeof(IGN_SB_BLASTER));
     /* DOS command tail at PSP:80h (filled from main args when available). */
     psp_write_command_tail();
 
@@ -2493,14 +2553,14 @@ int IGN_RuntimeInit(void)
     }
 
     /* no audio device only silences the music */
-    IGN_AudioInit();
-    if (IGN_CdInit(data_dir != NULL ? data_dir : ".") != 0) {
+    Game_AudioInit();
+    if (Game_CdInit(data_dir != NULL ? data_dir : ".") != 0) {
         fprintf(stderr, "Ignition: no usable CD image or disc directory in %s; set IGN_CD_IMAGE or IGN_DATA_DIR\n",
                 data_dir != NULL ? data_dir : ".");
         return -1;
     }
 
-    IGN_MusicInit();
+    Game_MusicInit();
 
     Game_ScreenWindow = Game_FrameBuffer;
     Game_ScreenWindowNum = 0;
@@ -2509,10 +2569,11 @@ int IGN_RuntimeInit(void)
 
 void IGN_RuntimeDeinit(void)
 {
-    IGN_MusicDeinit();
-    IGN_CdDeinit();
+    Game_MusicDeinit();
+    Game_CdDeinit();
     IGN_SbShutdown();
-    IGN_AudioDeinit();
+    Game_AudioDeinit();
+    Game_DosMemDeinit();
 }
 
 void IGN_RuntimeSetMainArgs(int argc, char *argv[])

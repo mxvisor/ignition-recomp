@@ -20,7 +20,7 @@
 #  SOFTWARE.
 #
 
-# Тонкий корень: вся механика сборки — в SR/port/scons/game.py,
+# Тонкий корень: вся механика сборки — в SR-SDK/scons/game.py,
 # описание этой игры — в game/game.cfg.
 
-SConscript('SR/port/scons/game.py')
+SConscript('SR-SDK/scons/game.py')

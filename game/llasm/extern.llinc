@@ -43,8 +43,10 @@
 
 funcv SR_CheckTimer
 funcv IGN_RunCrtInit
+funcv IGN_FrameLimit
+funcv ign_cdp_decode $
 extern ign_init_table
-extern ign_dpmi_block
+extern Game_DosMemLastBlock
 extern ign_mode_info_stand_in
 
 proc SR_checkch external
@@ -59,7 +61,7 @@ proc SR_sprintf external
 ; hooks).
 proc SR__nmalloc external
 proc SR__nfree external
-; WATCOM file I/O (IGN-proc-vfs.c): the stream functions the game and AIL
+; WATCOM file I/O (Game_vfs.c): the stream functions the game and AIL
 ; call, and the handle-level open/read/close/filelength.
 proc SR_fopen external
 proc SR_fclose external
@@ -101,7 +103,6 @@ proc SR_AIL_sample_status external
 extern ign_cr0
 extern ign_ds_limit
 extern ign_idt_base
-extern ign_lowmem_bias
 
 ; The generated startup sequence stores the CR0/MSW shadow into the original
 ; guest data symbol at loc_38086; it exists as an external alias in SR's

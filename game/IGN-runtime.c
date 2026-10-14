@@ -219,11 +219,6 @@ static int guest_code_address_valid(uint32_t target)
     return (uintptr_t)target >= window_start && (uintptr_t)target < window_end;
 }
 #endif
-#else
-static int guest_code_address_valid(uint32_t target)
-{
-    return (target >= 0x10000000u && target < 0x11000000u);
-}
 #endif
 
 static int call_guest_proc(uint32_t target)

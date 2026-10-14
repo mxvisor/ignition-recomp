@@ -205,7 +205,10 @@ static void Game_Display_Flip(void)
 }
 
 /* the player closed the window: the game's stop is not an error to report */
-extern void Winapi_InitTicks(void);
+#ifdef __cplusplus
+extern "C"
+#endif
+void Winapi_InitTicks(void);
 #ifdef __cplusplus
 extern "C"
 #endif

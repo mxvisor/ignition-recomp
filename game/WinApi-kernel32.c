@@ -2170,247 +2170,51 @@ extern "C" void * CCALL LCMapStringW_c(uint32_t a0, uint32_t a1, void *a2, uint3
 
 /* ----------------------------------------------------------- missing kernel32 */
 
-extern "C" void * CCALL HeapCreate_c(uint32_t a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)1;
-}
-
-extern "C" void * CCALL HeapDestroy_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL HeapAlloc_c(void *a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)0;
-}
-
-extern "C" void * CCALL HeapFree_c(void *a0, uint32_t a1, void *a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)1;
-}
-
-extern "C" void * CCALL HeapReAlloc_c(void *a0, uint32_t a1, void *a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return (void *)0;
-}
-
-extern "C" void * CCALL VirtualAlloc_c(void *a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return (void *)0;
-}
-
-extern "C" void * CCALL VirtualFree_c(void *a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)1;
-}
-
-extern "C" void * CCALL GetEnvironmentStrings_c(void)
-{
-    return (void *)0;
-}
-
-extern "C" void * CCALL GetEnvironmentStringsW_c(void)
-{
-    return (void *)0;
-}
-
-extern "C" void * CCALL FreeEnvironmentStringsA_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL FreeEnvironmentStringsW_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL GetCPInfo_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)1;
-}
-
-extern "C" void * CCALL GetOEMCP_c(void)
-{
-    return (void *)437;
-}
-
-extern "C" void * CCALL GetACP_c(void)
-{
-    return (void *)1252;
-}
-
-extern "C" void * CCALL GetStartupInfoA_c(void *a0)
-{
-    (void)a0;
-    return (void *)0;
-}
-
-extern "C" void * CCALL GetFileType_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL GetStdHandle_c(uint32_t a0)
-{
-    (void)a0;
-    return (void *)-1;
-}
-
-extern "C" void * CCALL FlushFileBuffers_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL SetStdHandle_c(uint32_t a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)1;
-}
-
-extern "C" void * CCALL SetHandleCount_c(uint32_t a0)
-{
-    (void)a0;
-    return (void *)(uintptr_t)a0;
-}
-
-extern "C" void * CCALL GetModuleFileNameA_c(void *a0, void *a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)0;
-}
-
-extern "C" void * CCALL SetEnvironmentVariableA_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)1;
-}
-
-extern "C" void * CCALL SetEndOfFile_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
-
-extern "C" void * CCALL GetTimeZoneInformation_c(void *a0)
-{
-    (void)a0;
-    return (void *)0;
-}
-
-extern "C" void * CCALL LoadLibraryA_c(void *a0)
-{
-    (void)a0;
-    return (void *)0x60000000;
-}
 
 
 
-extern "C" void * CCALL GlobalLock_c(void *a0)
-{
-    (void)a0;
-    return (void *)(uintptr_t)a0;
-}
 
-extern "C" void * CCALL GlobalUnlock_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
 
-extern "C" void * CCALL GlobalHandle_c(void *a0)
-{
-    (void)a0;
-    return (void *)(uintptr_t)a0;
-}
 
-extern "C" void * CCALL GlobalSize_c(void *a0)
-{
-    (void)a0;
-    return (void *)0;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 /* ----------------------------------------------------------- string / codepage */
 
-extern "C" void * CCALL MultiByteToWideChar_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4, int32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return (void *)0;
-}
 
-extern "C" void * CCALL WideCharToMultiByte_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4, int32_t a5, void *a6, void *a7)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; (void)a7;
-    return (void *)0;
-}
 
-extern "C" void * CCALL GetStringTypeA_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4;
-    return (void *)1;
-}
 
-extern "C" void * CCALL CompareStringA_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4, int32_t a4b)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a4b;
-    return (void *)2; /* CSTR_EQUAL */
-}
 
-extern "C" void * CCALL CompareStringW_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4, int32_t a4b)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a4b;
-    return (void *)2; /* CSTR_EQUAL */
-}
 
 
 /* ----------------------------------------------------------- additional missing kernel32 */
 
-extern "C" void * CCALL GetProcAddress_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)0;
-}
 
-extern "C" void * CCALL UnhandledExceptionFilter_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
 
-extern "C" void * CCALL RaiseException_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return (void *)0;
-}
 
-extern "C" void * CCALL GlobalAlloc_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return (void *)0;
-}
 
-extern "C" void * CCALL GlobalFree_c(void *a0)
-{
-    (void)a0;
-    return (void *)1;
-}
 
-extern "C" void * CCALL GetStringTypeW_c(uint32_t a0, uint32_t a1, void *a2, int32_t a3, void *a4)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4;
-    return (void *)1;
-}
 

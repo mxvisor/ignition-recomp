@@ -43,28 +43,8 @@ funcp timeGetDevCaps_c *lpTimeCaps, uSize
 funcv joyGetDevCapsA_c uJoyID, *lpJoyCaps, uSize
 funcv joyGetPosEx_c uJoyID, *lpJoyInfoEx, uSize
 
-proc timeBeginPeriod_asm2c public
-        Call_Asm_Stack1 timeBeginPeriod_c
-        Call_Asm_Return 0
-endp
-
-proc timeEndPeriod_asm2c public
-        Call_Asm_Stack1 timeEndPeriod_c
-        Call_Asm_Return 0
-endp
-
 proc timeGetDevCaps_asm2c public
         Call_Asm_Stack2 timeGetDevCaps_c
-        Call_Asm_Return 0
-endp
-
-proc joyGetDevCapsA_asm2c public
-        Call_Asm_Stack3 joyGetDevCapsA_c
-        Call_Asm_Return 0
-endp
-
-proc joyGetPosEx_asm2c public
-        Call_Asm_Stack3 joyGetPosEx_c
         Call_Asm_Return 0
 endp
 
@@ -72,14 +52,4 @@ endp
 ; timeSetEvent, timeKillEvent
 func timeSetEvent_c uDelay, uResolution, *lpTimeProc, dwUser, fuEvent
 funcv timeKillEvent_c uTimerID
-
-proc timeSetEvent_asm2c public
-        Call_Asm_Stack5 timeSetEvent_c
-        Call_Asm_Return 0
-endp
-
-proc timeKillEvent_asm2c public
-        Call_Asm_Stack1 timeKillEvent_c
-        Call_Asm_Return 0
-endp
 

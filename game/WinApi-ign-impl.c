@@ -1270,23 +1270,8 @@ extern "C" uint32_t CCALL SR_filelength_c(uint32_t handle)
 
 /* ----------------------------------------------------------- DirectPlay / MCI */
 
-extern "C" void * CCALL DirectPlayCreate_c(void *a0, void *a1, void *a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return (void *)0;
-}
 
-extern "C" void * CCALL DirectPlayEnumerateA_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)0;
-}
 
-extern "C" void * CCALL mciSendStringA_c(void *a0, void *a1, uint32_t a2, void *a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return (void *)0;
-}
 
 
 

@@ -475,28 +475,3 @@ funcp MoveFileA_c *lpExistingFileName, *lpNewFileName
 funcp LCMapStringA_c Locale, dwMapFlags, *lpSrcStr, cchSrc, *lpDestStr, cchDest
 funcp LCMapStringW_c Locale, dwMapFlags, *lpSrcStr, cchSrc, *lpDestStr, cchDest
 
-proc RtlUnwind_asm2c public
-        Call_Asm_Stack4 RtlUnwind_c
-        Call_Asm_Return 0
-endp
-
-proc TerminateProcess_asm2c public
-        Call_Asm_Stack2 TerminateProcess_c
-        Call_Asm_Return 0
-endp
-
-proc MoveFileA_asm2c public
-        Call_Asm_Stack2 MoveFileA_c
-        Call_Asm_Return 0
-endp
-
-proc LCMapStringA_asm2c public
-        Call_Asm_Stack6 LCMapStringA_c
-        Call_Asm_Return 0
-endp
-
-proc LCMapStringW_asm2c public
-        Call_Asm_Stack6 LCMapStringW_c
-        Call_Asm_Return 0
-endp
-

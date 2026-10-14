@@ -3417,23 +3417,8 @@ extern "C" void * CCALL GetMenu_c(void *a0)
     return (void *)0;
 }
 
-extern "C" void * CCALL LCMapStringA_c(uint32_t a0, uint32_t a1, void *a2, uint32_t a3, void *a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return (void *)0;
-}
 
-extern "C" void * CCALL LCMapStringW_c(uint32_t a0, uint32_t a1, void *a2, uint32_t a3, void *a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return (void *)0;
-}
 
-extern "C" void * CCALL MoveFileA_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)0;
-}
 
 extern "C" void * CCALL ReleaseDC_c(void *a0, void *a1)
 {
@@ -3453,10 +3438,6 @@ extern "C" void * CCALL SetWindowPos_c(void *a0, void *a1, int32_t a2, int32_t a
     return (void *)0;
 }
 
-extern "C" void CCALL TerminateProcess_c(void *a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-}
 
 
 /* ----------------------------------------------------------- missing user32 */
@@ -3467,32 +3448,7 @@ extern "C" void * CCALL SendDlgItemMessageA_c(void *a0, uint32_t a1, uint32_t a2
     return (void *)0;
 }
 
-extern "C" void * CCALL GetClientRect_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)1;
-}
 
-extern "C" void * CCALL GetWindowRect_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    if (a1 != 0) {
-        uint32_t *r = (uint32_t*)a1;
-        r[0] = r[1] = 0;
-        r[2] = 640; r[3] = 480;
-    }
-    return (void *)1;
-}
 
-extern "C" void * CCALL GetModuleHandleA_c(void *a0)
-{
-    (void)a0;
-    return (void *)0x00400000;
-}
 
-extern "C" void * CCALL GetProcAddress_c(void *a0, void *a1)
-{
-    (void)a0; (void)a1;
-    return (void *)0;
-}
 

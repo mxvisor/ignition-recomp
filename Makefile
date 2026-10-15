@@ -4,7 +4,7 @@ OUTER := $(abspath $(TOP)/..)
 DIST := $(TOP)/build/dist
 RELEASE := $(TOP)/game/release
 PORTABLE_DATA := $(DIST)/portable
-ANDROID_HOME ?= $(OUTER)/../MASS_DESTRUCTION/ANDROID_SDK
+ANDROID_HOME ?= $(abspath $(OUTER)/../ANDROID_SDK)
 export ANDROID_HOME
 MINGW_BIN ?= /usr/x86_64-w64-mingw32/sys-root/mingw/bin
 

@@ -43,7 +43,7 @@
 #include "Game_thread.h"
 #include "input.h"
 #include "main.h"
-#include "MD-runtime.h"
+#include "Game_runtime.h"
 #include "touchgamepad.h"
 
 #if defined(_WIN32)
@@ -456,7 +456,7 @@ static void Log_Open(void)
     FILE *log;
     int length;
 
-    if ((has_stdout && has_stderr) || MD_SelectWriteRoot() != 0) return;
+    if ((has_stdout && has_stderr) || Game_SelectWriteRoot() != 0) return;
     CreateDirectoryA(Game_WriteRoot(), NULL);
     length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", Game_WriteRoot());
     if (length < 0 || length >= (int)sizeof(Log_Path) || (log = fopen(Log_Path, "w")) == NULL)
@@ -589,7 +589,7 @@ static int Game_Run(int argc, char *argv[])
     }
 #endif
 
-    if (MD_RuntimeInit() != 0)
+    if (Game_RuntimeInit() != 0)
     {
         fprintf(stderr, "Could not initialize the runtime: %s\n", SDL_GetError());
         x86_deinit_malloc();
@@ -602,7 +602,7 @@ static int Game_Run(int argc, char *argv[])
     Winapi_SetCommandLine(argc, argv);
     Game_Event_Loop();
 
-MD_RuntimeDeinit();
+Game_RuntimeDeinit();
 
     x86_deinit_malloc();
     Cleanup_Input();
@@ -619,7 +619,7 @@ MD_RuntimeDeinit();
    `adb logcat -s TakeNoPrisoners` shows what the port prints.  The paths the
    TakeNoPrisonersActivity created are handed to the runtime through the same
    environment the desktop uses. */
-static void *md_log_pump(void *arg)
+static void *game_log_pump(void *arg)
 {
     int fd = (int)(intptr_t)arg;
     char buf[512];
@@ -633,7 +633,7 @@ static void *md_log_pump(void *arg)
     return NULL;
 }
 
-static void md_android_setup(void)
+static void game_android_setup(void)
 {
     int fds[2];
     const char *base;
@@ -645,7 +645,7 @@ static void md_android_setup(void)
         dup2(fds[1], STDOUT_FILENO);
         dup2(fds[1], STDERR_FILENO);
         close(fds[1]);
-        if (pthread_create(&thread, NULL, md_log_pump, (void *)(intptr_t)fds[0]) == 0)
+        if (pthread_create(&thread, NULL, game_log_pump, (void *)(intptr_t)fds[0]) == 0)
         {
             pthread_detach(thread);
         }
@@ -672,7 +672,7 @@ int main(int argc, char *argv[])
     Log_Open();
 #endif
 #if defined(__ANDROID__)
-    md_android_setup();
+    game_android_setup();
 #endif
     code = Game_Run(argc, argv);
 #if defined(_WIN32)

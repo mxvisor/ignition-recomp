@@ -40,4 +40,7 @@
 /* a directory on the CD that tells a copy of the disc from an installed game */
 #define GAME_CD_MARKER "FLIC"
 
+/* files that tell the game directory */
+#define GAME_DATA_MARKERS "MENUBKG.DAT", "IGN_DOS.BAT"
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

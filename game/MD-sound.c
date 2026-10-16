@@ -58,7 +58,7 @@
 #include "Game_memory.h"
 #include "Game_vars.h"
 #include "MD-runtime.h"
-#include "MD-sound.h"
+#include "Game_sound.h"
 #include "Game_hooks.h"
 
 extern "C" {
@@ -167,7 +167,7 @@ static int trace_sound(void)
     return enabled;
 }
 
-int MD_AudioInit(void)
+int Game_AudioInit(void)
 {
     const char *nosound = getenv(GAME_ENV("NOSOUND"));
 
@@ -194,7 +194,7 @@ int MD_AudioInit(void)
     return 0;
 }
 
-void MD_AudioDeinit(void)
+void Game_AudioDeinit(void)
 {
     if (!audio_open) return;
     Mix_HaltChannel(-1);
@@ -209,7 +209,7 @@ void MD_AudioDeinit(void)
     sound_enabled = 0;
 }
 
-int MD_AudioIsOpen(void)
+int Game_AudioIsOpen(void)
 {
     return audio_open;
 }
@@ -253,7 +253,7 @@ static void reset_timers(void)
 /* loc_687CE, minus the BIOS chain (SR_CheckTimer delivers INT 8 right after
  * this): every running timer gains the programmed period, and one that
  * reaches its own period is called back once. */
-void MD_AIL_TimerInterrupt(void)
+void Game_AIL_TimerInterrupt(void)
 {
     /* an interrupt that cannot be taken now is not counted either: AIL's ISR
      * returns at once when it is re-entered */

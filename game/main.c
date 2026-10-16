@@ -457,8 +457,8 @@ static void Log_Open(void)
     int length;
 
     if ((has_stdout && has_stderr) || MD_SelectWriteRoot() != 0) return;
-    CreateDirectoryA(MD_WriteRoot(), NULL);
-    length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", MD_WriteRoot());
+    CreateDirectoryA(Game_WriteRoot(), NULL);
+    length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", Game_WriteRoot());
     if (length < 0 || length >= (int)sizeof(Log_Path) || (log = fopen(Log_Path, "w")) == NULL)
     {
         Log_Path[0] = 0;

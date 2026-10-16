@@ -30,19 +30,19 @@
 #include <stdio.h>
 
 #include "Game_defs.h"     /* CCALL */
-#include "MD-file.h"
+#include "Game_file.h"
 
 /* DOS file handles: one table for both the INT 21h path (MD-runtime.c) and
  * the host-side C library replacements (MD-proc-vfs.c), so a handle from
  * either side means the same file to the other -- the game reads fileno()
  * out of a FILE and hands it to filelength(). */
-#define MD_MAX_HANDLES 64
+#define GAME_MAX_HANDLES 64
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-int MD_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size);
+int Game_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size);
 /* The game directory (IGN_DATA_DIR, else the current directory), absolute;
  * NULL when it has no game data.  Valid before MD_RuntimeInit. */
 const char *MD_DataRoot(void);
@@ -50,24 +50,24 @@ const char *MD_DataRoot(void);
  * when the game data is not found); MD_RuntimeInit calls it, and so may main
  * before it. */
 int MD_SelectWriteRoot(void);
-const char *MD_WriteRoot(void);
+const char *Game_WriteRoot(void);
 /* The write root is the game directory: no overlay, one copy of each file. */
-int MD_WriteRootIsDataRoot(void);
-int MD_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in);
-void MD_GameDirAdded(void *new_in, const char *host_path);
-int MD_AttachHandle(md_file *file);
-md_file *MD_HandleFile(int handle);
+int Game_WriteRootIsDataRoot(void);
+int Game_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in);
+void Game_GameDirAdded(void *new_in, const char *host_path);
+int Game_AttachHandle(game_file *file);
+game_file *Game_HandleFile(int handle);
 /* A path on the CD drive: *on_cd = 1 and the file opened (NULL, errno set,
  * when it is missing or `write` is asked for -- the CD is read-only).
  * Otherwise *on_cd = 0. */
-md_file *MD_OpenCdFile(const char *dos_path, int write, int *on_cd);
+game_file *Game_OpenCdFile(const char *dos_path, int write, int *on_cd);
 /* Opens dos_path as the game's fopen does (MD-proc-vfs.c), with `kind` 'r',
  * 'w' or 'a' and `update` the '+': the CD, the write root or the game
  * directory.  NULL on failure; errno is EACCES for a write to the CD. */
-md_file *MD_OpenGameFile(const char *dos_path, char kind, int update);
-void MD_ReleaseHandle(int handle);
-int MD_TraceFileEnabled(void);
-void MD_DumpGuestMemory(void);
+game_file *Game_OpenGameFile(const char *dos_path, char kind, int update);
+void Game_ReleaseHandle(int handle);
+int Game_TraceFileEnabled(void);
+void Game_DumpGuestMemory(void);
 
 int key_available(void);
 uint8_t dos_blocking_getch(void);

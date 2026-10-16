@@ -63,7 +63,7 @@ portable-data:
 	fi
 
 # Release archives in build/dist/: the port, its launchers and readmes from
-# game/release/, plus the game data; per platform, like MD's dist/
+# game/release/, plus the game data; per platform, like the other ports' dist/
 portable: linux windows portable-data
 	@echo "==> build/dist/ignition-3dfx-linux-x64"
 	rm -rf $(DIST)/ignition-3dfx-linux-x64
@@ -71,7 +71,7 @@ portable: linux windows portable-data
 	cp $(TOP)/build/bin/pc64-linux/ignition $(DIST)/ignition-3dfx-linux-x64/ignition
 	cp $(RELEASE)/linux/Ignition.sh $(DIST)/ignition-3dfx-linux-x64/
 	cp $(RELEASE)/linux/Ignition.cfg $(DIST)/ignition-3dfx-linux-x64/
-	cp $(RELEASE)/linux/readme-Linux.txt $(DIST)/ignition-3dfx-linux-x64/
+	cp $(RELEASE)/linux/x64/readme-Linux.txt $(DIST)/ignition-3dfx-linux-x64/
 	cp -a $(PORTABLE_DATA)/. $(DIST)/ignition-3dfx-linux-x64/
 	chmod +x $(DIST)/ignition-3dfx-linux-x64/ignition $(DIST)/ignition-3dfx-linux-x64/Ignition.sh
 	tar -C $(DIST) -czf $(DIST)/ignition-3dfx-linux-x64.tar.gz ignition-3dfx-linux-x64
@@ -83,7 +83,7 @@ portable: linux windows portable-data
 	cp $(MINGW_BIN)/libwinpthread-1.dll $(DIST)/ignition-3dfx-windows-x64/
 	cp $(RELEASE)/windows/Ignition.cmd $(DIST)/ignition-3dfx-windows-x64/
 	cp $(RELEASE)/windows/Ignition.cfg $(DIST)/ignition-3dfx-windows-x64/
-	cp $(RELEASE)/windows/readme-Windows.txt $(DIST)/ignition-3dfx-windows-x64/
+	cp $(RELEASE)/windows/x64/readme-Windows.txt $(DIST)/ignition-3dfx-windows-x64/
 	cp -a $(PORTABLE_DATA)/. $(DIST)/ignition-3dfx-windows-x64/
 	rm -f $(DIST)/ignition-3dfx-windows-x64.zip
 	cd $(DIST) && zip -qr ignition-3dfx-windows-x64.zip ignition-3dfx-windows-x64

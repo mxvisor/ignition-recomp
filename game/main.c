@@ -618,8 +618,8 @@ static int Game_Run(int argc, char *argv[])
 
 #if defined(__ANDROID__)
 /* stdout/stderr of an Android app go nowhere; pump them into logcat so
-   `adb logcat -s TakeNoPrisoners` shows what the port prints.  The paths the
-   TakeNoPrisonersActivity created are handed to the runtime through the same
+   `adb logcat -s Ignition` shows what the port prints.  The paths the
+   GameActivity created are handed to the runtime through the same
    environment the desktop uses. */
 static void *game_log_pump(void *arg)
 {
@@ -630,7 +630,7 @@ static void *game_log_pump(void *arg)
     while ((got = read(fd, buf, sizeof(buf) - 1)) > 0)
     {
         buf[got] = '\0';
-        __android_log_write(ANDROID_LOG_INFO, "TakeNoPrisoners", buf);
+        __android_log_write(ANDROID_LOG_INFO, "Ignition", buf);
     }
     return NULL;
 }

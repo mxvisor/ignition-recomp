@@ -62,7 +62,7 @@ EXTERNC _cpu *x86_initialize_cpu(void)
     cpu->stack_bottom = global_stack_block;
     cpu->stack_top = (uint8_t *)global_stack_block + global_stack_size - 16u;
 
-    /* The host-side runtime mirrors the SR/Mass Destruction contract: only the
+    /* The host-side runtime mirrors the contract of SR: only the
      * guest stack pointer and the WATCOM entry values need to be valid before the
      * generated `main_` prologue executes. The prologue itself performs the save
      * of EBX/ECX and then overwrites them with argc/argv, so there must be a valid

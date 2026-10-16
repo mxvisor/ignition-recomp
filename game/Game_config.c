@@ -38,7 +38,7 @@
 #include "display.h"
 #include "audio.h"
 #include "input.h"
-#include "MD-runtime.h"
+#include "Game_runtime.h"
 
 static char *trim_string(char *buf)
 {
@@ -85,7 +85,7 @@ void Game_ReadConfig(void)
     }
     else
     {
-        const char *game_directory = MD_DataRoot();
+        const char *game_directory = Game_DataRoot();
 
         if (game_directory == NULL) return;
         if (snprintf(filename, sizeof(filename), "%s/%s", game_directory, GAME_CONFIG_FILENAME) >= (int)sizeof(filename)) return;
@@ -139,12 +139,12 @@ void Game_ReadConfig(void)
 
         if ( strcasecmp(str, "Sound") == 0 ) // str equals "Sound"
         {
-            // digital sound; IGN_NOSOUND wins (MD-sound.c)
+            // digital sound; IGN_NOSOUND wins (Game_sound.c)
             read_on_off(param, &Game_Sound);
         }
         else if ( strcasecmp(str, "Music") == 0 ) // str equals "Music"
         {
-            // the CD's music; IGN_NOMUSIC wins (MD-music.c)
+            // the CD's music; IGN_NOMUSIC wins (Game_music.c)
             read_on_off(param, &Game_Music);
         }
     }

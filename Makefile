@@ -32,24 +32,14 @@ dist:
 
 # Native (Linux) build.
 linux:
-	@if [ ! -f "$(TOP)/build/bin/pc64-linux/ignition" ]; then \
-		echo "==> Building ignition binary (not found, running scons)"; \
-		scons stage=bin device=pc64-linux -j$$(nproc); \
-	else \
-		echo "==> Using pre-built ignition binary from $(TOP)/build/bin/pc64-linux/ignition"; \
-	fi
+	scons stage=bin device=pc64-linux -j$$(nproc)
 
 # Windows cross build. Separate from `linux`: two concurrent scons
 # invocations race on the shared build/ tree, so run them one at a time.
 # Stages the MinGW runtime DLLs beside the exe (SDL2.dll is sdl2-compat and
 # loads SDL3.dll) so build/bin/pc64-windows/ is self-contained.
 windows:
-	@if [ ! -f "$(TOP)/build/bin/pc64-windows/ignition.exe" ]; then \
-		echo "==> Building ignition.exe binary (not found, running scons)"; \
-		scons stage=bin device=pc64-windows -j$$(nproc); \
-	else \
-		echo "==> Using pre-built ignition.exe binary from $(TOP)/build/bin/pc64-windows/ignition.exe"; \
-	fi
+	scons stage=bin device=pc64-windows -j$$(nproc)
 	@for dll in SDL2.dll SDL3.dll SDL2_mixer.dll libwinpthread-1.dll; do \
 		[ -f "$(MINGW_BIN)/$$dll" ] || { echo "Missing $$dll in $(MINGW_BIN)" >&2; exit 1; }; \
 		cp -p "$(MINGW_BIN)/$$dll" "$(TOP)/build/bin/pc64-windows/$$dll"; \

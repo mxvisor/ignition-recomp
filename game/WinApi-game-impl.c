@@ -24,7 +24,7 @@
 
 /* Real behaviour for the Win32 imports Ignition needs beyond what the
  * inherited Win32 runtime (WinApi-kernel32.c, WinApi-user32.c, WinApi-gdi32.c,
- * ...) and the DirectX helpers provide.  The generated WinApi-ign.c holds weak
+ * ...) and the DirectX helpers provide.  The generated WinApi-game.c holds weak
  * stubs for every import; every strong definition here overrides its stub.
  * Functions are added as runtime testing demands.
  *
@@ -32,8 +32,8 @@
  * minus pointer_offset).  Arguments arrive as raw uint32_t, so convert with
  * GUEST_PTR / GUEST_VAL. */
 
-#include "WinApi-ign.h"
-#include "IGN-Guest.h"
+#include "WinApi-game.h"
+#include "WinApi-guest.h"
 #include "WinApi.h"
 #include "Game_memory.h"
 #include "CLIB.h"
@@ -646,25 +646,9 @@ extern "C" uint32_t CCALL OutputDebugStringA_c(uint32_t a0)
 
 /* --------------------------------------------------------------- directory */
 
-extern "C" uint32_t CCALL GetCurrentDirectoryA_c(uint32_t a0, uint32_t a1)
-{
-    char buffer[4096];
-    size_t length;
 
-    if (a1 == 0 || getcwd(buffer, sizeof(buffer)) == NULL) return 0;
-    length = strlen(buffer);
-    if (a0 > length)
-    {
-        strcpy((char *)GUEST_MEM(a1), buffer);
-        return (uint32_t)length;
-    }
-    return (uint32_t)(length + 1);
-}
 
-extern "C" uint32_t CCALL SetCurrentDirectoryA_c(uint32_t a0)
-{
-    return (chdir((const char *)GUEST_MEM(a0)) == 0) ? 1 : 0;
-}
+
 
 /* -------------------------------------------------------------- file attrs */
 
@@ -879,11 +863,11 @@ extern "C" uint32_t CCALL midiStreamOpen_c(uint32_t a0, uint32_t a1, uint32_t a2
 #ifdef __cplusplus
 extern "C"
 #endif
-uint32_t IGN_DirectDrawEnumerate(uint32_t callback, uint32_t context);  /* WinApi-ddraw.c */
+uint32_t Winapi_DirectDrawEnumerate(uint32_t callback, uint32_t context);  /* WinApi-ddraw.c */
 
 extern "C" uint32_t CCALL DirectDrawEnumerateA_c(uint32_t a0, uint32_t a1)
 {
-    return IGN_DirectDrawEnumerate(a0, a1);
+    return Winapi_DirectDrawEnumerate(a0, a1);
 }
 
 extern "C" uint32_t CCALL GetWindowLongA_c(uint32_t a0, uint32_t a1)

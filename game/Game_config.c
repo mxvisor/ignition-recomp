@@ -25,8 +25,8 @@
 
 /* The port's settings, X-Com's Game_config.c with only this port's keys.
  * The file is the one --config-file= names (main.c), else
- * TakeNoPrisoners.cfg in the game directory; without it everything stays as
- * Init_Display/Init_Audio/Init_Input set it.  The MD_* environment variables
+ * Ignition.cfg in the game directory; without it everything stays as
+ * Init_Display/Init_Audio/Init_Input set it.  The environment variables
  * of the same meaning are read where they apply and win over the file. */
 
 #include <stdio.h>
@@ -144,7 +144,7 @@ void Game_ReadConfig(void)
         }
         else if ( strcasecmp(str, "Music") == 0 ) // str equals "Music"
         {
-            // the CD's music; IGN_NOMUSIC wins (MD-music.c)
+            // the CD's music; IGN_NOMUSIC wins (the runtime)
             read_on_off(param, &Game_Music);
         }
     }

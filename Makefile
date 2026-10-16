@@ -69,11 +69,11 @@ portable: linux windows portable-data
 	rm -rf $(DIST)/ignition-win-linux-x64
 	mkdir -p $(DIST)/ignition-win-linux-x64
 	cp $(TOP)/build/bin/pc64-linux/ignition $(DIST)/ignition-win-linux-x64/ignition
-	cp $(RELEASE)/linux/TakeNoPrisoners.sh $(DIST)/ignition-win-linux-x64/
-	cp $(RELEASE)/linux/TakeNoPrisoners.cfg $(DIST)/ignition-win-linux-x64/
+	cp $(RELEASE)/linux/Ignition.sh $(DIST)/ignition-win-linux-x64/
+	cp $(RELEASE)/linux/Ignition.cfg $(DIST)/ignition-win-linux-x64/
 	cp $(RELEASE)/linux/x64/readme-Linux.txt $(DIST)/ignition-win-linux-x64/
 	cp -a $(PORTABLE_DATA)/. $(DIST)/ignition-win-linux-x64/
-	chmod +x $(DIST)/ignition-win-linux-x64/ignition $(DIST)/ignition-win-linux-x64/TakeNoPrisoners.sh
+	chmod +x $(DIST)/ignition-win-linux-x64/ignition $(DIST)/ignition-win-linux-x64/Ignition.sh
 	tar -C $(DIST) -czf $(DIST)/ignition-win-linux-x64.tar.gz ignition-win-linux-x64
 	@echo "==> build/dist/ignition-win-windows-x64"
 	rm -rf $(DIST)/ignition-win-windows-x64
@@ -81,8 +81,8 @@ portable: linux windows portable-data
 	cp $(TOP)/build/bin/pc64-windows/ignition.exe $(DIST)/ignition-win-windows-x64/
 	cp $(TOP)/build/bin/pc64-windows/*.dll $(DIST)/ignition-win-windows-x64/
 	cp $(MINGW_BIN)/libwinpthread-1.dll $(DIST)/ignition-win-windows-x64/
-	cp $(RELEASE)/windows/TakeNoPrisoners.cmd $(DIST)/ignition-win-windows-x64/
-	cp $(RELEASE)/windows/TakeNoPrisoners.cfg $(DIST)/ignition-win-windows-x64/
+	cp $(RELEASE)/windows/Ignition.cmd $(DIST)/ignition-win-windows-x64/
+	cp $(RELEASE)/windows/Ignition.cfg $(DIST)/ignition-win-windows-x64/
 	cp $(RELEASE)/windows/x64/readme-Windows.txt $(DIST)/ignition-win-windows-x64/
 	cp -a $(PORTABLE_DATA)/. $(DIST)/ignition-win-windows-x64/
 	rm -f $(DIST)/ignition-win-windows-x64.zip

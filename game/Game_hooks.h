@@ -32,9 +32,7 @@
 
 /* the game's name in the port's messages */
 #define GAME_NAME "Ignition"
-/* the port's environment variables: GAME_ENV("DATA_DIR") is $IGN_DATA_DIR
- * (main.c and MD-*.c still read the MD_ names of the runtime this port
- * started from; they are renamed in one step) */
+/* the port's environment variables: GAME_ENV("DATA_DIR") is $IGN_DATA_DIR */
 #define GAME_ENV(name) "IGN_" name
 
 /* a directory on the CD that tells a copy of the disc from an installed game */

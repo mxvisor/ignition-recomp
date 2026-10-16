@@ -21,8 +21,6 @@ IGN_WIN.EXE
 
 # снимки и состояние прогонов
 tools/shots/
-tools/shots-sdl/
-tools/shots-wine/
 tools/dosbox-overlay/
 tools/dosbox-ign.conf
 tools/dosbox.log

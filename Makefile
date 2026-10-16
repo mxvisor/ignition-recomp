@@ -6,10 +6,15 @@ RELEASE := $(TOP)/game/release
 PORTABLE_DATA := $(DIST)/portable
 MINGW_BIN ?= /usr/x86_64-w64-mingw32/sys-root/mingw/bin
 
-.PHONY: all host input recomp gen obj linux dist windows portable portable-data clean distclean help test build-sr regen-llasm
+.PHONY: all disc host input recomp gen obj linux dist windows portable portable-data clean distclean help test build-sr regen-llasm
 
 # Default target
 all: linux windows
+
+# The disc: the image of game/portable.cfg with its patch= archives over it
+# (SR-SDK/tools/disc_tree.py); stage 0 and run-*.sh read it from build/disc
+disc:
+	python3 $(TOP)/SR-SDK/tools/disc_tree.py build/disc
 
 # Stage targets
 host:

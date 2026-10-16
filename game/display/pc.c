@@ -41,7 +41,7 @@
 #include "../display.h"
 #include "../MD-hires.h"
 #include "palette32bgra.h"
-#include "../WinApi-ddraw.h"
+#include "WinApi-ddraw.h"
 
 static void Set_Palette_Value2(uint32_t index, uint32_t r, uint32_t g, uint32_t b)
 {
@@ -179,5 +179,5 @@ int Config_Display(char *str, char *param)
 
 void Cleanup_Display(void)
 {
-    IGN_DestroyDirectDrawWindow();
+    Winapi_DestroyDirectDrawWindow();
 }

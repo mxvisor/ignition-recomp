@@ -8,7 +8,7 @@
  *  Generated: 2026-10-11
  */
 
-#include "WinApi-ign.h"
+#include "WinApi-game.h"
 
 #ifdef __cplusplus
 extern "C" {

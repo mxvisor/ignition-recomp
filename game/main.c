@@ -29,6 +29,7 @@
 
 #include <SDL.h>
 
+#include "WinApi-kernel32.h"
 #include "Game_defs.h"
 
 #define DEFINE_VARIABLES
@@ -49,7 +50,7 @@
 #include <windows.h>
 #endif
 
-extern int ign_is_dd_active(void);
+extern int winapi_is_dd_active(void);
 
 #if defined(__ANDROID__)
 #include <android/log.h>
@@ -207,7 +208,6 @@ static void Game_Display_Flip(void)
 }
 
 /* the player closed the window: the game's stop is not an error to report */
-extern void Winapi_InitTicks(void);
 #ifdef __cplusplus
 extern "C"
 #endif
@@ -340,7 +340,7 @@ case SDL_WINDOWEVENT_CLOSE:
 
             case SDL_KEYDOWN:
             case SDL_KEYUP:
-                if (!event.key.repeat && AppActive && AppInputFocus && !ign_is_dd_active())
+                if (!event.key.repeat && AppActive && AppInputFocus && !winapi_is_dd_active())
                 {
                     if (((Game_KQueueWrite + 1) & (GAME_KQUEUE_LENGTH - 1)) == Game_KQueueRead)
                     {
@@ -358,7 +358,7 @@ case SDL_WINDOWEVENT_CLOSE:
             case SDL_MOUSEBUTTONUP:
             case SDL_MOUSEBUTTONDOWN:
             case SDL_MOUSEWHEEL:
-                if (AppActive && AppInputFocus && AppMouseFocus && !ign_is_dd_active())
+                if (AppActive && AppInputFocus && AppMouseFocus && !winapi_is_dd_active())
                 {
                     if (((Game_MQueueWrite + 1) & (GAME_MQUEUE_LENGTH - 1)) == Game_MQueueRead)
                     {

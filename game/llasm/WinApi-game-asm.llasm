@@ -1,8 +1,8 @@
 ;;
-;;  Ignition Win32 import bridges, generated from the original IGN_WIN.EXE
-;;  import table (argc from the MinGW x86 headers). Each proc pops its
-;;  stdcall arguments before returning into the emulated caller.
-;;  Generated: 2026-10-11
+;;  Ignition (Windows) Win32 import bridges, generated from the import table of IGN_WIN.EXE
+;;  (argc from the MinGW x86 headers) by SR-SDK/tools/gen_import_shim.py.
+;;  Each proc pops its stdcall arguments before returning into the emulated caller.
+;;  Generated: 2026-10-16
 ;;
 
 include llasm.llinc

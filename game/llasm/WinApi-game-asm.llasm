@@ -342,8 +342,9 @@ endp ; end procedure GetTimeZoneInformation_asm2c
 func GetVersion_c
 proc GetVersion_asm2c public
 
-        ; Windows 95 version 4.0 (high bit marks 9x)
-        mov tmp0, 0x80000004
+        Call_Asm_Stack0 GetVersion_c
+
+        Call_Asm_Return 0
 
 endp ; end procedure GetVersion_asm2c
 

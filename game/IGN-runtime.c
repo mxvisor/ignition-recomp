@@ -60,6 +60,7 @@
 
 #include "Game_memory.h"
 #include "Game_vars.h"
+#include "Game_thread.h"
 #include "display.h"
 #include "Game_cdrom.h"
 #include "Game_music.h"
@@ -1837,6 +1838,9 @@ void SR_CheckTimer(void)
 {
     static uint32_t last_present;
     const uint32_t now = SDL_GetTicks();
+
+    /* the window was closed: leave the guest code (Game_MainThread then reports 0) */
+    if (Thread_Exit) Game_StopMain();
 
     IGN_DrainEventKeys();
     if (now - last_present >= 14u) {

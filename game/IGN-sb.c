@@ -36,7 +36,7 @@
 
 #include <SDL.h>
 
-#include "IGN-runtime.h"
+#include "Game_dosmem.h"
 #include "IGN-sb.h"
 
 #define DMA_CHANNELS 4
@@ -86,7 +86,10 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int length)
 
     (void)userdata;
     SDL_LockMutex(audio_lock);
-    buffer = playing ? IGN_LowmemFlat(play_start) : NULL;
+    /* the DMA address as the driver programmed it: the block's own address
+     * (below 16 MB, so the page register holds it) or, as under DOS, its
+     * real-mode linear address */
+    buffer = playing ? Game_DosMemPtr(play_start, 1) : NULL;
     if (buffer == NULL || play_length == 0 || !dsp_speaker) {
         memset(stream, 0x80, (size_t)length);
         if (buffer != NULL && play_length != 0) play_position = (play_position + (uint32_t)length) % play_length;

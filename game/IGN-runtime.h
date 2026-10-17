@@ -32,31 +32,18 @@
 #include "Game_defs.h"     /* CCALL */
 #include "Game_vfs.h"      /* the DOS file layer this runtime shares with Game_vfs.c */
 
-/* The DOS/DPMI/DOS4GW, VGA and guest-interrupt runtime; the files, the
- * keyboard, MSCDEX and the PIT are SR-SDK's runtime/dos.  AIL's timer
- * callbacks do not run yet (IGN_CallGuestTimerCallback).  The interface below
- * is what the rest of the port (main.c, IGN-sound.c) is written against. */
+/* What the rest of the port (main.c, the llasm glue, Game_hooks.h) asks of
+ * IGN-runtime.c; the DOS runtime itself is SR-SDK's runtime/dos. */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Host address of a real-mode (DOS memory) flat address, NULL outside it. */
-uint8_t *IGN_LowmemFlat(uint32_t flat);
-
 int IGN_RuntimeInit(void);
 void IGN_RuntimeDeinit(void);
 void IGN_RuntimeSetMainArgs(int argc, char *argv[]);
-void IGN_RequestPresent(void);
-/* Call a guest timer callback as AIL's ISR does; 0 if it could not run now
- * (guest IF clear, or inside another guest ISR). */
-int IGN_CallGuestTimerCallback(uint32_t target, uint32_t user);
-/* Guest IF set and no guest ISR running: a hardware interrupt could be taken. */
-int IGN_GuestInterruptsEnabled(void);
 /* Save the VBE window's bank into video memory, before a frame is read. */
 void IGN_SyncVideo(void);
-/* Host address of a flat address in obj2 (the game's data, 0x90000-0x110000). */
-void *IGN_Obj2Pointer(uint32_t flat);
 
 #ifdef __cplusplus
 }

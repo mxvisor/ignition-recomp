@@ -22,37 +22,21 @@
  *
  */
 
-/* The DOS/DPMI/DOS4GW and hardware runtime.
- *
- * SKELETON: the write-root selection and the DOS file-handle table are real;
- * the guest services (DPMI, mode 13h, the fake IDT behind `sidt`, the self-
- * modifying-code shadows the `.sci` replacements refer to, the AIL PIT timer,
- * IGN_RequestPresent) are TODO and return neutral values so the port compiles and links as a scaffold.
+/* What the DOS runtime of SR-SDK (runtime/dos) leaves to this game: its
+ * extender's own DOS and DPMI services, VBE and the banked video memory, the
+ * PSP and the environment, the start-up records of its C library, the
+ * animation decoder and the frame limiter.
  *
  * The game expects to run beside its data (disc root == installed directory):
  * LEVELS\, CARS\, GENERAL\, BALTAZAR\, FONTS\, ... Writes go to IGN_WRITE_ROOT,
  * else the game directory, so there is normally one copy of each file. */
 
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
-#include <dirent.h>
-#include <sys/stat.h>
-#include <time.h>
-#include <unistd.h>
 
-#if !defined(_WIN32)
-#include <sys/mman.h>
-#else
+#if defined(_WIN32)
 #include <windows.h>
-#endif
-
-#ifdef PTROFS_64BIT
-#if !defined(_WIN32)
-#include <link.h>
-#endif
 #endif
 
 #include <SDL.h>
@@ -67,15 +51,11 @@
 #include "Game_sound.h"
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
-#include "Game_dosfile.h"
+#include "Game_dosint.h"
 #include "Game_doscd.h"
 #include "Game_doskbd.h"
-#include "Game_dospit.h"
+#include "Game_dosrt.h"
 #include "llasm_cpu.h"
-
-#ifdef PTROFS_64BIT
-extern uint64_t pointer_offset;
-#endif
 
 #undef eax
 #undef ebx
@@ -91,9 +71,6 @@ extern uint64_t pointer_offset;
 extern "C" {
 #endif
 
-#define IGN_CF 0x0001u
-#define IGN_MAX_VECTORS 256
-#define IGN_PSP_SIZE 0x100u
 #define IGN_LOWMEM_BASE 0x10000u
 #define IGN_LOWMEM_SIZE 0x80000u
 #define IGN_ENV_OFFSET  0x100u
@@ -104,130 +81,22 @@ extern "C" {
 #define IGN_VGA_WINDOW 0x10000u
 #define IGN_VIDEO_MEMORY 0x100000u
 
-typedef Game_DosRegs interrupt_frame;
-
-extern void CCALL Game_ExitMain_Asm(int32_t status);
-extern void CCALL c_ign_null_isr(CPU);
-extern void CCALL c_RunProcECX(CPU);
 extern _cpu *x86_initialize_cpu(void);
+/* The handler every vector starts with (Game-llasm.llasm): it returns at once
+ * (Game_DosIntInit). */
+extern void CCALL c_ign_null_isr(CPU);
 
-static uint32_t interrupt_vectors[IGN_MAX_VECTORS];
 static int runtime_argc;
 static char **runtime_argv;
 static uint8_t *framebuffer;
-/* VGA DAC as the game programs it through ports 3C7h/3C8h/3C9h: 6-bit R, G, B
- * per entry, kept apart from the display's 8-bit copy (Set_Palette_Value)
- * because a game can read the colours back. */
-static uint8_t dac[256][3];
-static uint8_t dac_write_index;
-static uint8_t dac_write_component;
-static uint8_t dac_read_index;
-static uint8_t dac_read_component;
-static uint8_t dac_state; /* port 3C7h read: 0 after 3C8h (writing), 3 after 3C7h (reading) */
-static int guest_isr_running;
 
-#ifdef PTROFS_64BIT
-/* Code addresses live in the window form (host minus the pointer offset), so
- * the valid targets are this module's executable segment, in window form. */
-#if defined(_WIN32)
-static int guest_code_address_valid(uint32_t target)
+/* IGN_TRACE_INT: the start-up records run, and the real-mode interrupts
+ * nothing serves (the rest of the interrupts: Game_dosint.c) */
+static int trace_int(void)
 {
-    static uintptr_t window_start;
-    static uintptr_t window_end;
-    static int ready;
-
-    if (!ready) {
-        MEMORY_BASIC_INFORMATION info;
-        uintptr_t self = (uintptr_t)&guest_code_address_valid;
-
-        if (VirtualQuery((const void *)self, &info, sizeof(info)) != 0 &&
-            (info.Protect & 0xf0) != 0) {
-            window_start = (uintptr_t)info.BaseAddress - pointer_offset;
-            window_end = window_start + info.RegionSize;
-        }
-        ready = 1;
-    }
-    return (uintptr_t)target >= window_start && (uintptr_t)target < window_end;
-}
-#else
-static int ign_find_text_segment(struct dl_phdr_info *info, size_t size, void *data)
-{
-    uintptr_t *range = (uintptr_t *)data;
-    uintptr_t self = (uintptr_t)&ign_find_text_segment;
-
-    (void)size;
-    for (unsigned int index = 0; index < (unsigned int)info->dlpi_phnum; index++) {
-        const ElfW(Phdr) *ph = &info->dlpi_phdr[index];
-        uintptr_t start = (uintptr_t)info->dlpi_addr + ph->p_vaddr;
-
-        if ((ph->p_flags & PF_X) == 0) continue;
-        if (self < start || self >= start + ph->p_memsz) continue;
-        range[0] = start;
-        range[1] = start + ph->p_memsz;
-        return 1;
-    }
-    return 0;
-}
-
-static int guest_code_address_valid(uint32_t target)
-{
-    static uintptr_t window_start;
-    static uintptr_t window_end;
-    static int ready;
-
-    if (!ready) {
-        uintptr_t range[2] = {0, 0};
-
-        dl_iterate_phdr(ign_find_text_segment, range);
-        if (range[1] <= range[0]) return 0;
-        window_start = range[0] - pointer_offset;
-        window_end = range[1] - pointer_offset;
-        ready = 1;
-    }
-    return (uintptr_t)target >= window_start && (uintptr_t)target < window_end;
-}
-#endif
-#endif
-
-static int call_guest_proc(uint32_t target)
-{
-    _cpu *cpu;
-    _cpu saved_cpu;
-    uint32_t old_iflag;
-    const uint32_t iret_frame[3] = {
-        0,          /* unwind sentinel */
-        0,          /* CS */
-        0x3202u,    /* EFLAGS with IF set */
-    };
-
-    if (!guest_code_address_valid(target)) return 0;
-    if (guest_isr_running) return 0;
-
-    cpu = x86_initialize_cpu();
-
-    /* The handler runs on the same register file as the interrupted code, and
-     * a real IRQ preserves every register. */
-    saved_cpu = *cpu;
-    old_iflag = X86_InterruptFlag;
-
-    cpu->_ecx = target;
-    cpu->_eflags = 0x3202u;
-    cpu->_esp -= 3u * 4u;
-    memcpy((void *)GAME_GUEST32_TO_PTR(cpu->_esp), iret_frame, sizeof(iret_frame));
-
-    guest_isr_running = 1;
-    c_RunProcECX(cpu);
-    guest_isr_running = 0;
-
-    *cpu = saved_cpu;
-    X86_InterruptFlag = old_iflag;
-
-    return 1;
-}
-
-static int call_guest_interrupt_vector(uint8_t interrupt_number)
-{
-    return call_guest_proc(interrupt_vectors[interrupt_number]);
+    static int enabled = -1;
+    if (enabled < 0) enabled = getenv("IGN_TRACE_INT") != NULL;
+    return enabled;
 }
 
 /* The C start-up code normally walks a table of initialiser records (a flag
@@ -266,50 +135,9 @@ void IGN_RunCrtInit(void)
         }
         done[best] = 1;
         memcpy(&target, table + best * 6 + 2, sizeof(target));
-        if (getenv("IGN_TRACE_INT")) fprintf(stderr, "crt init %08x pri %u\n", target, table[best * 6 + 1]);
-        call_guest_proc(target);
+        if (trace_int()) fprintf(stderr, "crt init %08x pri %u\n", target, table[best * 6 + 1]);
+        Game_DosCallGuestIsr(target);
     }
-}
-
-static void *guest_ptr(uint32_t value)
-{
-    if (value < IGN_PSP_SIZE) {
-        if (Game_DosMemLastBlock != 0 && value != 0x2cu && value != 0x5cu) {
-            return (void *)GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + value);
-        }
-        return (void *)(uintptr_t)(Game_DosMemBase() + value);
-    }
-
-    return (void *)GAME_GUEST32_TO_PTR(value);
-}
-
-static uint8_t frame_ah(const interrupt_frame *frame) { return (uint8_t)(frame->eax >> 8); }
-static uint8_t frame_al(const interrupt_frame *frame) { return (uint8_t)frame->eax; }
-static uint16_t frame_bx(const interrupt_frame *frame) { return (uint16_t)frame->ebx; }
-static void set_ax(interrupt_frame *frame, uint16_t value)
-{
-    frame->eax = value;
-}
-static void set_al(interrupt_frame *frame, uint8_t value)
-{
-    frame->eax = (frame->eax & 0xffffff00u) | value;
-}
-static void set_bx(interrupt_frame *frame, uint16_t value)
-{
-    frame->ebx = value;
-}
-static void set_cx(interrupt_frame *frame, uint16_t value)
-{
-    frame->ecx = value;
-}
-static void set_dx(interrupt_frame *frame, uint16_t value)
-{
-    frame->edx = value;
-}
-static void set_carry(interrupt_frame *frame, int set)
-{
-    if (set) frame->eflags |= IGN_CF;
-    else frame->eflags &= ~IGN_CF;
 }
 
 /* The VBE side of the display: the current mode's size and the bank shown in
@@ -369,32 +197,11 @@ static void vbe_set_size(uint32_t width, uint32_t height, int clear)
 }
 
 /* The host copy of a guest access to the A0000h window, or NULL. */
-static uint8_t *vga_window(uint32_t address, uint32_t size)
+uint8_t *Game_DosVideoWindow(uint32_t address, uint32_t size)
 {
     if (vga_window_buffer == NULL || address < IGN_VGA_BASE || address + size > IGN_VGA_BASE + IGN_VGA_WINDOW) return NULL;
     return vga_window_buffer + (address - IGN_VGA_BASE);
 }
-
-/* DOS conventional memory is Game_DosMemInit's pool: its segments are those of
- * [IGN_LOWMEM_BASE, +IGN_LOWMEM_SIZE).  The game turns a segment of a block
- * DPMI 0100h gave it into a pointer itself in a few places, where
- * instruction_replacements.sci loads Game_DosMemLastBlock instead.  The game
- * reads neither the interrupt vector table nor the BIOS data area, so there
- * is no null page. */
-static uint8_t *lowmem_flat(uint32_t flat)
-{
-    return Game_DosMemPtr(flat, 1);
-}
-
-/* A DMA address as the driver programmed it: the block's own address (the
- * game's pointer to it, below 16 MB so the page register holds it) or, as under
- * DOS, its real-mode linear address. */
-uint8_t *IGN_LowmemFlat(uint32_t flat)
-{
-    return Game_DosMemPtr(flat, 1);
-}
-
-static int trace_int_enabled(void);
 
 static void psp_write_command_tail(void)
 {
@@ -425,380 +232,245 @@ static void psp_write_command_tail(void)
     Game_DosMemBase()[0x81 + pos] = 0x0d;
 }
 
-static void handle_dos_interrupt(interrupt_frame *frame)
+/* INT 21h, what only this game's extender asks for; the rest is
+ * Game_dosint.c's. */
+static int dos_call(Game_DosRegs *regs)
 {
-    /* the file functions: Game_dosfile.c; the keyboard (08h, 0Bh): Game_doskbd.c */
-    if (Game_DosFileCall(frame, guest_ptr) || Game_DosKbdInt21(frame)) return;
-    switch (frame_ah(frame)) {
-        case 0x44: {
-            /* Set/reset/query display mode.  The extender calls this on its way
-             * into protected mode and before every mode switch, and reads the
-             * carry flag and AL as the result -- with the old `default:`
-             * (CF=1, AX=1) it took a failure as "mode 1" and then walked the
-             * resulting garbage on.  AL holds the function: 0 is set text mode,
-             * 1..7 set graphics mode, 0Fh queries the current settings, 10h
-             * selects the active page, 11h returns the current mode. */
-            static uint8_t mode = 3;
-            static uint8_t page = 0;
-            uint8_t function = frame_al(frame);
+    switch (Game_DosAH(regs)) {
+    case 0x44: {
+        /* Set/reset/query display mode.  The extender calls this on its way
+         * into protected mode and before every mode switch, and reads the
+         * carry flag and AL as the result -- with the old `default:`
+         * (CF=1, AX=1) it took a failure as "mode 1" and then walked the
+         * resulting garbage on.  AL holds the function: 0 is set text mode,
+         * 1..7 set graphics mode, 0Fh queries the current settings, 10h
+         * selects the active page, 11h returns the current mode. */
+        static uint8_t mode = 3;
+        static uint8_t page = 0;
+        uint8_t function = Game_DosAL(regs);
 
-            switch (function) {
-                case 0x00:
-                case 0x01:
-                case 0x02:
-                case 0x03:
-                case 0x04:
-                case 0x05:
-                case 0x06:
-                case 0x07:
-                    mode = function;
-                    page = 0;
-                    set_carry(frame, 0);
-                    return;
-                case 0x08:
-                case 0x0f:
-                    /* AH = video subsystem, AL = mode, BH = page, BL = columns,
-                     * CH = rows, CL = cursor height, DH:DL = cursor row/col. */
-                    set_ax(frame, mode);
-                    set_bx(frame, (uint16_t)(((uint16_t)page << 8) | 80u));
-                    set_cx(frame, (uint16_t)((25u << 8) | 8u));
-                    set_dx(frame, 0);
-                    set_carry(frame, 0);
-                    return;
-                case 0x10:
-                    page = (uint8_t)(frame_bx(frame) >> 8);
-                    set_carry(frame, 0);
-                    return;
-                case 0x11:
-                    frame->eax = (frame->eax & 0xffff0000u) | mode;
-                    set_carry(frame, 0);
-                    return;
-                case 0x12:
-                    set_ax(frame, 0);
-                    set_carry(frame, 0);
-                    return;
-                case 0x13:
-                    set_ax(frame, 0);
-                    set_carry(frame, 0);
-                    return;
-                default:
-                    set_carry(frame, 0);
-                    return;
-            }
+        switch (function) {
+            case 0x00:
+            case 0x01:
+            case 0x02:
+            case 0x03:
+            case 0x04:
+            case 0x05:
+            case 0x06:
+            case 0x07:
+                mode = function;
+                page = 0;
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            case 0x08:
+            case 0x0f:
+                /* AH = video subsystem, AL = mode, BH = page, BL = columns,
+                 * CH = rows, CL = cursor height, DH:DL = cursor row/col. */
+                Game_DosSetAX(regs, mode);
+                Game_DosSetBX(regs, (uint16_t)(((uint16_t)page << 8) | 80u));
+                Game_DosSetCX(regs, (uint16_t)((25u << 8) | 8u));
+                Game_DosSetDX(regs, 0);
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            case 0x10:
+                page = (uint8_t)(Game_DosBX(regs) >> 8);
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            case 0x11:
+                regs->eax = (regs->eax & 0xffff0000u) | mode;
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            case 0x12:
+                Game_DosSetAX(regs, 0);
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            case 0x13:
+                Game_DosSetAX(regs, 0);
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            default:
+                Game_DosSetCarry(regs, 0);
+                return 1;
         }
-        case 0x4a: {
-            /* Resize memory block.  DOS4GW's start-up calls this to shrink its
-             * own block and release the low memory below it.  AX carries the
-             * block's segment back, not a size: the extender stores whatever
-             * comes back as the block it keeps using, and the arena is one
-             * contiguous block, so the segment never changes.  BX carries the
-             * largest free block, which is what sizes the structures carved
-             * out afterwards. */
-            uint16_t block = frame_bx(frame);
-            uint32_t available = Game_DosMemFreeParagraphs();
+    }
+    case 0x4a: {
+        /* Resize memory block.  DOS4GW's start-up calls this to shrink its
+         * own block and release the low memory below it.  AX carries the
+         * block's segment back, not a size: the extender stores whatever
+         * comes back as the block it keeps using, and the arena is one
+         * contiguous block, so the segment never changes.  BX carries the
+         * largest free block, which is what sizes the structures carved
+         * out afterwards. */
+        uint16_t block = Game_DosBX(regs);
+        uint32_t available = Game_DosMemFreeParagraphs();
 
-            set_ax(frame, block);
-            set_bx(frame, (uint16_t)available);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x25: {
-            uint8_t vector = frame_al(frame);
-            interrupt_vectors[vector] = frame->edx;
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x2c: {
-            time_t now = time(NULL);
-            struct tm *parts = localtime(&now);
-            if (parts == NULL) {
-            } else {
-                set_cx(frame, (uint16_t)((parts->tm_hour << 8) | parts->tm_min));
-                set_dx(frame, (uint16_t)(parts->tm_sec << 8));
+        Game_DosSetAX(regs, block);
+        Game_DosSetBX(regs, (uint16_t)available);
+        Game_DosSetCarry(regs, 0);
+        return 1;
+    }
+    case 0x51:
+    case 0x62:
+        /* Get PSP segment. */
+        Game_DosSetBX(regs, (uint16_t)(IGN_LOWMEM_BASE >> 4));
+        Game_DosSetCarry(regs, 0);
+        return 1;
+    case 0x48: {
+        if (Game_DosAL(regs) == 0x00u) {
+            /* Get memory map: DX:BX is a buffer, and the map is a list of
+             * paragraph-count/type words ended by a zero word.  The
+             * extender reads this to size its arena, so the whole emulated
+             * conventional window is reported as available to it. */
+            uint8_t *map = Game_DosMemPtr((((uint32_t)regs->edx) << 4) | Game_DosBX(regs), 1);
+            if (map == NULL) {
+                Game_DosSetAX(regs, 9);
+                Game_DosSetCarry(regs, 1);
+                return 1;
             }
-            set_carry(frame, 0);
-            return;
+            map[0] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 8);
+            map[1] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 16);
+            map[2] = 3; /* available to the program */
+            map[3] = 0;
+            map[4] = 0;
+            map[5] = 0;
+            Game_DosSetAX(regs, 0);
+            Game_DosSetBX(regs, (uint16_t)regs->edx);
+            Game_DosSetCX(regs, Game_DosBX(regs));
+            Game_DosSetCarry(regs, 0);
+            return 1;
         }
-        case 0x30:
-            /* Report DOS4GW signature and a supported extender major version. */
-            frame->eax = 0x44580700u;
-            frame->ebx = (frame->ebx & 0xffffff00u) | (uint32_t)'2';
-            set_carry(frame, 0);
-            return;
-        case 0x35: {
-            uint8_t vector = frame_al(frame);
-            uint32_t target = interrupt_vectors[vector];
-            set_bx(frame, (uint16_t)target);
-            frame->edx = target;
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x51:
-        case 0x62:
-            /* Get PSP segment. */
-            set_bx(frame, (uint16_t)(IGN_LOWMEM_BASE >> 4));
-            set_carry(frame, 0);
-            return;
-        case 0x48: {
-            uint16_t segment;
-            if (frame_al(frame) == 0x00u) {
-                /* Get memory map: DX:BX is a buffer, and the map is a list of
-                 * paragraph-count/type words ended by a zero word.  The
-                 * extender reads this to size its arena, so the whole emulated
-                 * conventional window is reported as available to it. */
-                uint8_t *map = lowmem_flat((((uint32_t)frame->edx) << 4) | frame_bx(frame));
-                if (map == NULL) {
-                    set_ax(frame, 9);
-                    set_carry(frame, 1);
-                    return;
-                }
-                map[0] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 8);
-                map[1] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 16);
-                map[2] = 3; /* available to the program */
-                map[3] = 0;
-                map[4] = 0;
-                map[5] = 0;
-                set_ax(frame, 0);
-                set_bx(frame, (uint16_t)frame->edx);
-                set_cx(frame, frame_bx(frame));
-                set_carry(frame, 0);
-                return;
-            }
-            if (Game_DosMemAlloc(frame_bx(frame), &segment)) {
-                set_ax(frame, segment);
-                set_carry(frame, 0);
-            } else {
-                set_bx(frame, (uint16_t)Game_DosMemFreeParagraphs());
-                set_ax(frame, 8);
-                set_carry(frame, 1);
-            }
-            return;
-        }
-        case 0x49:
-            /* No-op free for the linear bump allocator in this minimal baseline. */
-            set_carry(frame, 0);
-            return;
-        case 0x4c:
-            /* DOS terminate process. Returning here leaves the translated
-             * control flow running past an intended process exit and can jump
-             * through an invalid state address. Unwind through the same
-             * setjmp/longjmp path SR uses for SR_exit/Game_ExitMain_Asm. */
-            Game_ExitMain_Asm((int32_t)frame_al(frame));
-            return;
-        case 0xff:
-            /* DOS/4GW private service, AX=FF00h, DX=78h: the extender asks
-             * whether the private interface is present.  AL decides, and AL=0
-             * sends it into its legacy fallback (loc_560F0 -> loc_56132), which
-             * leaves the arena top loc_D8000 unset and never asks the extender
-             * to map anything.  Answer success so the modern path runs. */
-            set_al(frame, 1);
-            set_carry(frame, 0);
-            return;
-        default:
-            set_ax(frame, 1);
-            set_carry(frame, 1);
-            return;
+        return 0;
+    }
+    case 0xff:
+        /* DOS/4GW private service, AX=FF00h, DX=78h: the extender asks
+         * whether the private interface is present.  AL decides, and AL=0
+         * sends it into its legacy fallback (loc_560F0 -> loc_56132), which
+         * leaves the arena top loc_D8000 unset and never asks the extender
+         * to map anything.  Answer success so the modern path runs. */
+        Game_DosSetAL(regs, 1);
+        Game_DosSetCarry(regs, 0);
+        return 1;
+    case 0xf3:
+        /* AX=F304h: the C library's FPU emulator, once it has set vector 7
+         * (loc_6F6BF), tells the extender about it.  The result is not read;
+         * this one has no emulator to tell. */
+        Game_DosError(regs, 1);
+        return 1;
+    default:
+        return 0;
     }
 }
 
-static void handle_dpmi_interrupt(interrupt_frame *frame)
+/* INT 31h, what only this game asks for; the rest is Game_dosint.c's. */
+static int dpmi_call(Game_DosRegs *regs)
 {
-    switch ((uint16_t)frame->eax) {
-        case 0x0005: {
-            /* Get memory map: SI = selector, ES:DI = buffer.  Entries are
-             * size/type/handle dwords; the extender only needs to know that
-             * the conventional window exists and is its arena. */
-            uint8_t *map = (uint8_t *)guest_ptr(frame->edi);
-            if (map == NULL) {
-                set_ax(frame, 0x8001u);
-                set_carry(frame, 1);
-                return;
-            }
-            map[0] = (uint8_t)IGN_LOWMEM_SIZE;
-            map[1] = (uint8_t)(IGN_LOWMEM_SIZE >> 8);
-            map[2] = (uint8_t)(IGN_LOWMEM_SIZE >> 16);
-            map[3] = (uint8_t)(IGN_LOWMEM_SIZE >> 24);
-            map[4] = 1; /* used: the flat model has no separate host space */
-            memset(map + 5, 0, 15);
-            set_bx(frame, (uint16_t)Game_DosMemFreeParagraphs());
-            set_cx(frame, frame->edi);
-            set_carry(frame, 0);
-            return;
+    switch (Game_DosAX(regs)) {
+    case 0x0005: {
+        /* Get memory map: SI = selector, ES:DI = buffer.  Entries are
+         * size/type/handle dwords; the extender only needs to know that
+         * the conventional window exists and is its arena. */
+        uint8_t *map = (uint8_t *)Game_DosGuestPointer(regs->edi);
+        if (map == NULL) {
+            Game_DosSetAX(regs, 0x8001u);
+            Game_DosSetCarry(regs, 1);
+            return 1;
         }
-        case 0x0006:
-            /* Get segment base address: BX=selector, CX:DX=base. */
-            set_cx(frame, 0);
-            set_dx(frame, 0);
-            set_carry(frame, 0);
-            return;
-        case 0x0007:
-            /* Set segment base address (flat model: accept and ignore). */
-            set_carry(frame, 0);
-            return;
-        case 0x0008:
-            /* Set segment limit (flat model: accept and ignore). */
-            set_carry(frame, 0);
-            return;
-        case 0x0300: {
-            /* Simulate a real-mode interrupt: BL = vector, ES:EDI = the 50-byte
-             * register structure (edi, esi, ebp, -, ebx, edx, ecx, eax, flags,
-             * es).  MSCDEX (INT 2Fh AH=15h) tells the game a CD-ROM drive is
-             * there, and VBE (INT 10h) its modes. */
-            uint32_t *regs = (uint32_t *)guest_ptr(frame->edi);
-            if ((frame->ebx & 0xffu) == 0x2fu && Game_DosCdCall((Game_DosRegs *)regs, ((uint16_t *)regs)[0x22 / 2])) {
-                set_carry(frame, 0);
-                return;
-            }
-            if ((frame->ebx & 0xffu) == 0x10u && regs[7] == 0x4f00u) {
-                /* VBE controller information: a 2.0 block with only the
-                 * standard VGA mode 13h in the mode list. */
-                const uint32_t es = ((uint16_t *)regs)[0x22 / 2];
-                uint8_t *block = lowmem_flat((es << 4) + (regs[0] & 0xffffu));
-                if (block != NULL) {
-                    const uint32_t list = (es << 4) + (regs[0] & 0xffffu) + 0x40u;
-                    memset(block, 0, 0x100);
-                    memcpy(block, "VESA", 4);
-                    block[4] = 0x00; block[5] = 0x02;
-                    *(uint32_t *)(block + 0x0e) = ((list >> 4) << 16) | (list & 0xfu);
-                    block[0x12] = 0x10;                       /* 1 MB, in 64 KB units */
-                    ((uint16_t *)(block + 0x40))[0] = 0x13;
-                    ((uint16_t *)(block + 0x40))[1] = 0xffff;
-                    regs[7] = 0x004fu;
-                    set_carry(frame, 0);
-                    return;
-                }
-            }
-            if ((frame->ebx & 0xffu) == 0x10u && regs[7] == 0x4f01u) {
-                /* VBE mode information, banked 8-bit packed-pixel modes only. */
-                const uint32_t es = ((uint16_t *)regs)[0x22 / 2];
-                uint8_t *block = lowmem_flat((es << 4) + (regs[0] & 0xffffu));
-                uint16_t width, height;
-                if (block != NULL && vbe_find_mode((uint16_t)(regs[6] & 0x1ffu), &width, &height) != NULL) {
-                    memset(block, 0, 0x100);
-                    *(uint16_t *)(block + 0x00) = 0x001b;     /* supported, colour, graphics, no VGA-compatible bit */
-                    block[2] = 7;                             /* window A: relocatable, readable, writable */
-                    *(uint16_t *)(block + 0x04) = 64;         /* granularity, KB */
-                    *(uint16_t *)(block + 0x06) = 64;         /* window size, KB */
-                    *(uint16_t *)(block + 0x08) = 0xa000;
-                    *(uint16_t *)(block + 0x10) = width;
-                    *(uint16_t *)(block + 0x12) = width;
-                    *(uint16_t *)(block + 0x14) = height;
-                    block[0x16] = 8; block[0x17] = 16; block[0x18] = 1; block[0x19] = 8;
-                    block[0x1a] = 1; block[0x1b] = 4;
-                    regs[7] = 0x004fu;
-                } else {
-                    regs[7] = 0x014fu;
-                }
-                set_carry(frame, 0);
-                return;
-            }
-            if (trace_int_enabled())
-                fprintf(stderr, "  rm int %02x eax=%08x ebx=%08x ecx=%08x edx=%08x es=%04x\n", (unsigned)(frame->ebx & 0xffu), regs[7], regs[4], regs[6], regs[5], (unsigned)(((uint16_t *)regs)[0x22 / 2]));
-            set_ax(frame, 0x8001);
-            set_carry(frame, 1);
-            return;
+        map[0] = (uint8_t)IGN_LOWMEM_SIZE;
+        map[1] = (uint8_t)(IGN_LOWMEM_SIZE >> 8);
+        map[2] = (uint8_t)(IGN_LOWMEM_SIZE >> 16);
+        map[3] = (uint8_t)(IGN_LOWMEM_SIZE >> 24);
+        map[4] = 1; /* used: the flat model has no separate host space */
+        memset(map + 5, 0, 15);
+        Game_DosSetBX(regs, (uint16_t)Game_DosMemFreeParagraphs());
+        Game_DosSetCX(regs, regs->edi);
+        Game_DosSetCarry(regs, 0);
+        return 1;
+    }
+    case 0x0300: {
+        /* Simulate a real-mode interrupt: BL = vector, ES:EDI = the 50-byte
+         * register structure (edi, esi, ebp, -, ebx, edx, ecx, eax, flags,
+         * es).  MSCDEX (INT 2Fh AH=15h) tells the game a CD-ROM drive is
+         * there, and VBE (INT 10h) its modes. */
+        uint32_t *rm = (uint32_t *)Game_DosGuestPointer(regs->edi);
+        if ((regs->ebx & 0xffu) == 0x2fu && Game_DosCdCall((Game_DosRegs *)rm, ((uint16_t *)rm)[0x22 / 2])) {
+            Game_DosSetCarry(regs, 0);
+            return 1;
         }
-        case 0x0100: {
-            uint16_t segment;
-            if (Game_DosMemAlloc(frame_bx(frame), &segment)) {
-                set_ax(frame, segment);
-                set_dx(frame, segment);
-                set_carry(frame, 0);
+        if ((regs->ebx & 0xffu) == 0x10u && rm[7] == 0x4f00u) {
+            /* VBE controller information: a 2.0 block with only the
+             * standard VGA mode 13h in the mode list. */
+            const uint32_t es = ((uint16_t *)rm)[0x22 / 2];
+            uint8_t *block = Game_DosMemPtr((es << 4) + (rm[0] & 0xffffu), 1);
+            if (block != NULL) {
+                const uint32_t list = (es << 4) + (rm[0] & 0xffffu) + 0x40u;
+                memset(block, 0, 0x100);
+                memcpy(block, "VESA", 4);
+                block[4] = 0x00; block[5] = 0x02;
+                *(uint32_t *)(block + 0x0e) = ((list >> 4) << 16) | (list & 0xfu);
+                block[0x12] = 0x10;                       /* 1 MB, in 64 KB units */
+                ((uint16_t *)(block + 0x40))[0] = 0x13;
+                ((uint16_t *)(block + 0x40))[1] = 0xffff;
+                rm[7] = 0x004fu;
+                Game_DosSetCarry(regs, 0);
+                return 1;
+            }
+        }
+        if ((regs->ebx & 0xffu) == 0x10u && rm[7] == 0x4f01u) {
+            /* VBE mode information, banked 8-bit packed-pixel modes only. */
+            const uint32_t es = ((uint16_t *)rm)[0x22 / 2];
+            uint8_t *block = Game_DosMemPtr((es << 4) + (rm[0] & 0xffffu), 1);
+            uint16_t width, height;
+            if (block != NULL && vbe_find_mode((uint16_t)(rm[6] & 0x1ffu), &width, &height) != NULL) {
+                memset(block, 0, 0x100);
+                *(uint16_t *)(block + 0x00) = 0x001b;     /* supported, colour, graphics, no VGA-compatible bit */
+                block[2] = 7;                             /* window A: relocatable, readable, writable */
+                *(uint16_t *)(block + 0x04) = 64;         /* granularity, KB */
+                *(uint16_t *)(block + 0x06) = 64;         /* window size, KB */
+                *(uint16_t *)(block + 0x08) = 0xa000;
+                *(uint16_t *)(block + 0x10) = width;
+                *(uint16_t *)(block + 0x12) = width;
+                *(uint16_t *)(block + 0x14) = height;
+                block[0x16] = 8; block[0x17] = 16; block[0x18] = 1; block[0x19] = 8;
+                block[0x1a] = 1; block[0x1b] = 4;
+                rm[7] = 0x004fu;
             } else {
-                set_ax(frame, 8);
-                set_carry(frame, 1);
+                rm[7] = 0x014fu;
             }
-            return;
+            Game_DosSetCarry(regs, 0);
+            return 1;
         }
-        case 0x0101:
-            set_carry(frame, 0);
-            return;
-        case 0x0000:
-            /* DPMI version 0.53, the 32-bit host. */
-            set_ax(frame, 0x0053);
-            set_carry(frame, 0);
-            return;
-        case 0x0001:
-            set_ax(frame, 0);
-            set_carry(frame, 0);
-            return;
-        case 0x0002:
-            /* Allocate LSI descriptors: none exist in the flat model. */
-            set_ax(frame, 0x0008);
-            set_carry(frame, 0);
-            return;
-        case 0x0003:
-            /* Free LSI descriptors: nothing to do. */
-            frame->ecx = 0;
-            frame->edx = 0;
-            set_carry(frame, 0);
-            return;
-        case 0x0009:
-            /* Set interrupt vector: CX:DX = handler. */
-            if (frame->ecx < IGN_MAX_VECTORS) interrupt_vectors[frame->ecx] = frame->edx;
-            set_carry(frame, 0);
-            return;
-        case 0x0200:
-            /* Get interrupt vector: BX = number -> EDX:CX = handler. */
-            frame->ecx = 0;
-            frame->edx = (frame->ebx & 0xffu) < IGN_MAX_VECTORS
-                             ? interrupt_vectors[frame->ebx & 0xffu]
-                             : 0;
-            set_carry(frame, 0);
-            return;
-        case 0x0201:
-            set_ax(frame, 0);
-            set_carry(frame, 0);
-            return;
-        case 0x0204:
-            /* Get protected mode interrupt vector: the caller reinstalls its own
-             * handler through INT 21h AH=25h, so no old vector is needed. */
-            set_carry(frame, 0);
-            return;
-        case 0x0400:
-            /* Get protected mode (virtual) memory: no separate linear space. */
-            frame->ecx = 0;
-            frame->edx = 0;
-            set_carry(frame, 0);
-            return;
-        case 0x0500: {
-            /* Free memory information, 48 bytes at ES:EDI.  The largest free
-             * block in bytes, then page counts; -1 where there is nothing to
-             * tell (no paging, no separate linear space), the rest reserved,
-             * all ones. */
-            uint8_t *structure = (uint8_t *)guest_ptr(frame->edi);
-            const uint32_t pages = Game_DosMemFreeBytes() / 4096u;
-            memset(structure, 0xff, 0x30);
-            structure[0x00] = (uint8_t)(Game_DosMemFreeBytes() >> 8);
-            structure[0x01] = (uint8_t)(Game_DosMemFreeBytes() >> 16);
-            structure[0x02] = (uint8_t)(Game_DosMemFreeBytes() >> 24);
-            structure[0x04] = (uint8_t)(pages >> 8);
-            structure[0x05] = (uint8_t)(pages >> 16);
-            structure[0x08] = structure[0x04];
-            structure[0x09] = structure[0x05];
-            structure[0x10] = structure[0x04];
-            structure[0x11] = structure[0x05];
-            structure[0x14] = structure[0x04];
-            structure[0x15] = structure[0x05];
-            structure[0x18] = structure[0x04];
-            structure[0x19] = structure[0x05];
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x0501:
-        case 0x0600:
-        case 0x0601:
-        case 0x0800:
-        case 0x0801:
-            /* Memory/page services the extender's own page manager drives.  It
-             * keeps its free list in guest memory, so success with untouched
-             * registers is what it needs. */
-            set_carry(frame, 0);
-            return;
-        default:
-            set_ax(frame, 0x8001u);
-            set_carry(frame, 1);
-            return;
+        if (trace_int())
+            fprintf(stderr, "  rm int %02x eax=%08x ebx=%08x ecx=%08x edx=%08x es=%04x\n", (unsigned)(regs->ebx & 0xffu), rm[7], rm[4], rm[6], rm[5], (unsigned)(((uint16_t *)rm)[0x22 / 2]));
+        Game_DosSetAX(regs, 0x8001);
+        Game_DosSetCarry(regs, 1);
+        return 1;
+    }
+    case 0x0500: {
+        /* Free memory information, 48 bytes at ES:EDI.  The largest free
+         * block in bytes, then page counts; -1 where there is nothing to
+         * tell (no paging, no separate linear space), the rest reserved,
+         * all ones. */
+        uint8_t *structure = (uint8_t *)Game_DosGuestPointer(regs->edi);
+        const uint32_t pages = Game_DosMemFreeBytes() / 4096u;
+        memset(structure, 0xff, 0x30);
+        structure[0x00] = (uint8_t)(Game_DosMemFreeBytes() >> 8);
+        structure[0x01] = (uint8_t)(Game_DosMemFreeBytes() >> 16);
+        structure[0x02] = (uint8_t)(Game_DosMemFreeBytes() >> 24);
+        structure[0x04] = (uint8_t)(pages >> 8);
+        structure[0x05] = (uint8_t)(pages >> 16);
+        structure[0x08] = structure[0x04];
+        structure[0x09] = structure[0x05];
+        structure[0x10] = structure[0x04];
+        structure[0x11] = structure[0x05];
+        structure[0x14] = structure[0x04];
+        structure[0x15] = structure[0x05];
+        structure[0x18] = structure[0x04];
+        structure[0x19] = structure[0x05];
+        Game_DosSetCarry(regs, 0);
+        return 1;
+    }
+    default:
+        return 0;
     }
 }
 
@@ -815,8 +487,6 @@ uint32_t ign_ds_limit;
  * Keep a host-side backing object for it so the generated LLASM resolves the
  * symbol without inventing a bogus guest-only layout. */
 volatile uint16_t loc_38086 = 0;
-extern uint8_t stack_start;
-static uint8_t *ign_obj2_data_base = NULL;
 static uint8_t ign_idt[2048];
 uint32_t ign_idt_base;
 
@@ -926,8 +596,7 @@ void IGN_FrameLimit(void)
 }
 
 /* Called by every ACTION_* macro (see llasm/macros.llinc) at guest backward
- * jumps and calls, so a pending hardware interrupt can be taken between guest
- * instructions once the interrupt vectors are wired. */
+ * jumps and calls. */
 void SR_CheckTimer(void)
 {
     static uint32_t last_present;
@@ -938,218 +607,80 @@ void SR_CheckTimer(void)
 
     Game_DosKbdDrain();
     if (now - last_present >= 14u) {
-        IGN_RequestPresent();
+        Game_DosRequestPresent();
         last_present = now;
     }
 }
 
-/* IGN_TRACE_INT logs every guest software interrupt with its result, which is
- * how the start-up memory services get watched while the heap is still empty. */
-static int ign_trace_int = -1;
-
-static int trace_int_enabled(void)
+/* This game's services, before Game_dosint.c's. */
+int Game_DosInterrupt(uint8_t number, Game_DosRegs *regs)
 {
-    if (ign_trace_int < 0) ign_trace_int = getenv("IGN_TRACE_INT") != NULL;
-    return ign_trace_int;
-}
-
-static void trace_int_in(const uint8_t IntNum, const interrupt_frame *frame)
-{
-    fprintf(stderr, "int %02x ax=%04x bx=%04x cx=%04x dx=%04x si=%04x di=%04x\n",
-            IntNum, (uint16_t)frame->eax, (uint16_t)frame->ebx, (uint16_t)frame->ecx,
-            (uint16_t)frame->edx, (uint16_t)frame->esi, (uint16_t)frame->edi);
-}
-
-static void trace_int_out(const interrupt_frame *frame)
-{
-    fprintf(stderr, "     -> ax=%04x bx=%04x cf=%u\n",
-            (uint16_t)frame->eax, (uint16_t)frame->ebx,
-            (frame->eflags & IGN_CF) ? 1u : 0u);
-}
-
-/* The keyboard's IRQ 1 (Game_doskbd.c).  The game installs its own handler
- * (vector 9) and reads port 60h from it; it polls the BIOS clock (int 1Ah) all
- * the time, which is where waiting codes get delivered. */
-extern "C" int Game_CallGuestInterrupt(uint8_t vector)
-{
-    return call_guest_interrupt_vector(vector);
-}
-
-extern "C" int Game_GuestIsrRunning(void)
-{
-    return guest_isr_running;
-}
-
-static void dispatch_interrupt(const uint8_t IntNum, void *regs)
-{
-    interrupt_frame *frame = (interrupt_frame *)regs;
-
-    if (IntNum == 0x1a) Game_DosKbdDeliverIrq();
-
-    switch (IntNum) {
-        case 0x03:
-            if (!call_guest_interrupt_vector(IntNum)) set_carry(frame, 0);
-            return;
-        case 0x08:
-            if (!call_guest_interrupt_vector(IntNum)) set_carry(frame, 0);
-            return;
-        case 0x10:
-            if (frame->eax == 0x4f02u || (frame->eax & 0xffffu) == 0x4f02u) {
-                uint16_t width, height;
-                if (vbe_find_mode((uint16_t)(frame->ebx & 0x1ffu), &width, &height) != NULL && !(frame->ebx & 0x4000u)) {
-                    vbe_set_size(width, height, !(frame->ebx & 0x8000u));
-                    set_ax(frame, 0x004f);
-                } else {
-                    set_ax(frame, 0x014f);
-                }
-                set_carry(frame, 0);
-                return;
+    switch (number) {
+    case 0x03:
+        if (!Game_CallGuestInterrupt(number)) Game_DosSetCarry(regs, 0);
+        return 1;
+    case 0x10:
+        if (Game_DosAX(regs) == 0x4f02u) {
+            uint16_t width, height;
+            if (vbe_find_mode((uint16_t)(regs->ebx & 0x1ffu), &width, &height) != NULL && !(regs->ebx & 0x4000u)) {
+                vbe_set_size(width, height, !(regs->ebx & 0x8000u));
+                Game_DosSetAX(regs, 0x004f);
+            } else {
+                Game_DosSetAX(regs, 0x014f);
             }
-            if ((frame->eax & 0xffffu) == 0x4f05u) {
-                if (((frame->ebx >> 8) & 0xffu) == 0) vbe_select_bank(frame->edx & 0xffffu);
-                else frame->edx = (frame->edx & ~0xffffu) | (vbe_bank & 0xffffu);
-                set_ax(frame, 0x004f);
-                set_carry(frame, 0);
-                return;
-            }
-            if (frame_ah(frame) == 0x00 && (frame->eax & 0xffu) == 0x13u) vbe_set_size(320, 200, 1);
-            if (frame_ah(frame) == 0x00) {
-                /* Real DOS: mode 13h is the base VGA startup mode. */
-                set_ax(frame, 0x0013u);
-                set_carry(frame, 0);
-                return;
-            }
-            if (frame_ah(frame) == 0x0f) {
-                /* Provide the basic current-video-mode result expected by BIOS callers. */
-                set_ax(frame, 0x0013u);
-                set_carry(frame, 0);
-                return;
-            }
-            break;
-        case 0x16:
-            if (Game_DosKbdInt16(frame)) return;
-            break;
-        case 0x1a:
-            if (frame_ah(frame) == 0) {
-                /* BIOS clock: ticks since midnight at 18.2065 Hz (1193182 / 65536) */
-                const uint32_t ticks = Game_DosPitBiosTicks();
-
-                frame->ecx = (uint32_t)(ticks >> 16) & 0xffffu;
-                frame->edx = (uint32_t)ticks & 0xffffu;
-                set_al(frame, 0);
-            }
-            set_carry(frame, 0);
-            return;
-        case 0x21:
-            handle_dos_interrupt(frame);
-            return;
-        case 0x31:
-            handle_dpmi_interrupt(frame);
-            return;
-        case 0x33:
-            /* DOS4GW does not raise INT 21h from protected mode: it re-enters
-             * its own service interrupt with AH holding the DOS function it
-             * wants (AX = 0x44xx, the low byte carrying flags, e.g. 0x3D01 for
-             * an open with AL=1). AH therefore already is the INT 21h selector,
-             * so the DOS handler takes it unchanged. 60 of these sites exist in
-             * the extender and in the game's own runtime calls. */
-            handle_dos_interrupt(frame);
-            return;
-        case 0x49:
-            /* The extender's DPMI entry, carrying the DPMI function number in
-             * AX exactly as INT 31h does (0x0000 version, 0x0006 segment base,
-             * 0x0100 allocate, 0x0101 free, 0x0300 free-memory info, 0x0200..),
-             * so the DPMI handler is a drop-in. */
-            handle_dpmi_interrupt(frame);
-            return;
-        default:
-            /* Keep going with a neutral "success" result when possible. */
-            set_carry(frame, 0);
-            return;
-    }
-
-    /* Unhandled BIOS/DOS calls still keep control moving. */
-    set_carry(frame, 0);
-}
-
-/* Every translated `int N` calls this (llasm-support/llasm_int.c). */
-void CCALL X86_InterruptProcedure(const uint8_t IntNum, void *regs)
-{
-    interrupt_frame *frame = (interrupt_frame *)regs;
-
-    if (trace_int_enabled()) trace_int_in(IntNum, frame);
-
-    dispatch_interrupt(IntNum, regs);
-
-    if (trace_int_enabled()) trace_int_out(frame);
-}
-
-/* llasm hardware procedure stubs — TODO until the real runtime is in place. */
-uint32_t CCALL X86_InPortProcedure(uint16_t port, uint32_t size)
-{
-    uint32_t sb_value;
-
-    (void)size;
-    if (IGN_SbInPort(port, &sb_value)) return sb_value;
-    /* PIT channel 0: the game's timing code latches the counter and waits
-     * for it to change */
-    if (port == 0x40) return Game_DosPitIn(port);
-    if (port == 0x60 || port == 0x64) return Game_DosKbdPort(port);
-    if (port == 0x3c7) return dac_state;
-    if (port == 0x3c8) return dac_write_index;
-    if (port == 0x3c9) {
-        const uint8_t level = dac[dac_read_index][dac_read_component];
-        if (++dac_read_component == 3) {
-            dac_read_component = 0;
-            dac_read_index++;
+            Game_DosSetCarry(regs, 0);
+            return 1;
         }
-        return level;
+        if (Game_DosAX(regs) == 0x4f05u) {
+            if (((regs->ebx >> 8) & 0xffu) == 0) vbe_select_bank(regs->edx & 0xffffu);
+            else Game_DosSetDX(regs, (uint16_t)vbe_bank);
+            Game_DosSetAX(regs, 0x004f);
+            Game_DosSetCarry(regs, 0);
+            return 1;
+        }
+        if (Game_DosAH(regs) == 0x00) {
+            /* Real DOS: mode 13h is the base VGA startup mode. */
+            if (Game_DosAL(regs) == 0x13) vbe_set_size(320, 200, 1);
+            Game_DosSetAX(regs, 0x0013u);
+            Game_DosSetCarry(regs, 0);
+            return 1;
+        }
+        if (Game_DosAH(regs) == 0x0f) {
+            /* Provide the basic current-video-mode result expected by BIOS callers. */
+            Game_DosSetAX(regs, 0x0013u);
+            Game_DosSetCarry(regs, 0);
+            return 1;
+        }
+        return 0;
+    case 0x1a:
+        /* The game installs its own keyboard handler (vector 9) and reads port
+         * 60h from it; it polls the BIOS clock all the time, which is where
+         * waiting codes get delivered.  The clock itself is Game_dosint.c's. */
+        Game_DosKbdDeliverIrq();
+        return 0;
+    case 0x21:
+        return dos_call(regs);
+    case 0x31:
+        return dpmi_call(regs);
+    case 0x33:
+        /* DOS4GW does not raise INT 21h from protected mode: it re-enters
+         * its own service interrupt with AH holding the DOS function it
+         * wants (AX = 0x44xx, the low byte carrying flags, e.g. 0x3D01 for
+         * an open with AL=1). AH therefore already is the INT 21h selector,
+         * so the DOS services take it unchanged. 60 of these sites exist in
+         * the extender and in the game's own runtime calls. */
+        Game_DosDispatch(0x21, regs);
+        return 1;
+    case 0x49:
+        /* The extender's DPMI entry, carrying the DPMI function number in
+         * AX exactly as INT 31h does. */
+        Game_DosDispatch(0x31, regs);
+        return 1;
+    default:
+        return 0;
     }
-    if (port == 0x3da) {
-        /* Vertical retrace for 2 of 449 lines of a 70 Hz frame, so that loops
-         * waiting for it to start (and end) both finish. */
-        const uint64_t frame = SDL_GetPerformanceFrequency() * (449u * 800u) / 25175000u;
-        const uint64_t position = SDL_GetPerformanceCounter() % frame;
-        return (position >= frame * 412u / 449u && position < frame * 414u / 449u) ? 0x08u : 0x00u;
-    }
-    return 0;
-}
-/* 6-bit DAC level -> 8 bits, linear and rounded to nearest (63 -> 255), as
- * dosbox-staging maps it. */
-static uint32_t dac_level_to_8bit(uint8_t level)
-{
-    return ((uint32_t)level * 255u + 31u) / 63u;
 }
 
-void CCALL X86_OutPortProcedure(uint16_t port, uint32_t size, uint32_t value)
-{
-    (void)size;
-    if (IGN_SbOutPort(port, value)) return;
-    if (port == 0x3c7) {
-        dac_read_index = (uint8_t)value;
-        dac_read_component = 0;
-        dac_state = 3;
-        return;
-    }
-    if (port == 0x3c8) {
-        dac_write_index = (uint8_t)value;
-        dac_write_component = 0;
-        dac_state = 0;
-        return;
-    }
-    if (port == 0x3c9) {
-        dac[dac_write_index][dac_write_component] = (uint8_t)value & 0x3f;
-        if (++dac_write_component == 3) {
-            const uint8_t *colour = dac[dac_write_index];
-            Set_Palette_Value(dac_write_index, dac_level_to_8bit(colour[0]),
-                              dac_level_to_8bit(colour[1]), dac_level_to_8bit(colour[2]));
-            dac_write_component = 0;
-            dac_write_index++;
-        }
-        return;
-    }
-    if (port == 0x40 || port == 0x43) Game_DosPitOut(port, (uint8_t)value);
-}
 uint32_t CCALL X86_ReadFsDword(uint32_t addr)
 {
     /* TODO: FS segment */
@@ -1162,65 +693,6 @@ void CCALL X86_WriteFsDword(uint32_t addr, uint32_t value)
     (void)addr;
     (void)value;
 }
-/* IGN_TRACE_MEM logs every dynamic guest access llasm could not resolve to a
-   static label, which is how the extender asks the host for memory facts. */
-static int ign_trace_mem = -1;
-
-static int trace_mem_enabled(void)
-{
-    if (ign_trace_mem < 0) ign_trace_mem = getenv("IGN_TRACE_MEM") != NULL;
-    return ign_trace_mem;
-}
-
-uint32_t CCALL X86_ReadMemProcedure(uint32_t address, uint32_t size)
-{
-    uintptr_t target = 0;
-
-    if (trace_mem_enabled()) printf("HOST read  address=0x%08x size=%u\n", address, size);
-
-    if (address < IGN_PSP_SIZE) {
-        if (Game_DosMemLastBlock != 0 && address != 0x2cu && address != 0x5cu) target = GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + address);
-        else target = (uintptr_t)Game_DosMemBase() + address;
-    }
-
-    if (target != 0) {
-        uint32_t value = 0;
-        memcpy(&value, (const void *)target, size);
-        return value;
-    }
-
-    {
-        const uint8_t *window = vga_window(address, size);
-        if (window != NULL) {
-            uint32_t value = 0;
-            memcpy(&value, window, size);
-            return value;
-        }
-    }
-
-    return 0;
-}
-void CCALL X86_WriteMemProcedure(uint32_t address, uint32_t size, uint32_t value)
-{
-    uintptr_t target = 0;
-
-    if (trace_mem_enabled()) printf("HOST write address=0x%08x size=%u value=0x%08x\n", address, size, value);
-
-    if (address < IGN_PSP_SIZE) {
-        if (Game_DosMemLastBlock != 0 && address != 0x2cu && address != 0x5cu) target = GAME_GUEST32_TO_PTR(Game_DosMemLastBlock + address);
-        else target = (uintptr_t)Game_DosMemBase() + address;
-    }
-
-    if (target != 0) {
-        memcpy((void *)target, &value, size);
-        return;
-    }
-
-    if (vga_window(address, size) != NULL) {
-        memcpy(vga_window(address, size), &value, size);
-    }
-}
-
 void Game_DumpGuestMemory(void)
 {
     /* TODO: obj0+obj1+obj2 for a crash report. */
@@ -1272,17 +744,12 @@ int IGN_RuntimeInit(void)
     memset(vga_window_buffer, 0, IGN_VGA_WINDOW);
     ign_vga_window = GAME_PTR_TO_GUEST32(vga_window_buffer);
 
-    if (Game_DosMemInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START) != 0) {
-        fprintf(stderr, "Ignition: could not map low memory\n");
-        return -1;
-    }
+    if (Game_DosRuntimeInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START,
+                            GAME_PTR_TO_GUEST32(c_ign_null_isr)) != 0) return -1;
     ign_env_block = GAME_PTR_TO_GUEST32(Game_DosMemBase() + IGN_ENV_OFFSET);
     environ_array[0] = ign_env_block;
     environ_array[1] = 0;
     ign_environ = GAME_PTR_TO_GUEST32(environ_array);
-
-    Game_DosKbdInit();
-    Game_DosPitInit();
 
     psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
     memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
@@ -1294,19 +761,6 @@ int IGN_RuntimeInit(void)
     /* DOS command tail at PSP:80h (filled from main args when available). */
     psp_write_command_tail();
 
-    for (unsigned int index = 0; index < IGN_MAX_VECTORS; index++) {
-#ifdef PTROFS_64BIT
-        interrupt_vectors[index] = (uint32_t)((uintptr_t)c_ign_null_isr - pointer_offset);
-#else
-        interrupt_vectors[index] = PTR2REG(c_ign_null_isr);
-#endif
-    }
-
-    if (Game_FilesInit() != 0) return -1;
-    Game_DosFileInit();
-
-    /* no audio device only silences the music */
-    Game_AudioInit();
     if (Game_CdInit(Game_DataRoot()) != 0) {
         fprintf(stderr, "Ignition: no usable CD image or disc directory in %s; set IGN_CD_IMAGE or IGN_DATA_DIR\n",
                 Game_DataRoot());
@@ -1325,10 +779,7 @@ void IGN_RuntimeDeinit(void)
     Game_MusicDeinit();
     Game_CdDeinit();
     IGN_SbShutdown();
-    Game_AudioDeinit();
-    Game_DosFileDeinit();
-    Game_FilesDeinit();
-    Game_DosMemDeinit();
+    Game_DosRuntimeDeinit();
 }
 
 void IGN_RuntimeSetMainArgs(int argc, char *argv[])
@@ -1336,57 +787,6 @@ void IGN_RuntimeSetMainArgs(int argc, char *argv[])
     runtime_argc = argc;
     runtime_argv = argv;
     psp_write_command_tail();
-}
-
-/* Any thread: push EC_DISPLAY_FLIP_START so the main loop arms FlipActive and
- * wakes the flip thread. */
-void IGN_RequestPresent(void)
-{
-    SDL_Event event;
-
-    event.type = SDL_USEREVENT;
-    event.user.code = EC_DISPLAY_FLIP_START;
-    event.user.data1 = NULL;
-    event.user.data2 = NULL;
-    SDL_PushEvent(&event);
-}
-
-int IGN_CallGuestTimerCallback(uint32_t target, uint32_t user)
-{
-    (void)target;
-    (void)user;
-    return 0;
-}
-
-int IGN_GuestInterruptsEnabled(void)
-{
-    return X86_InterruptFlag != 0;
-}
-
-void *IGN_Obj2Pointer(uint32_t flat)
-{
-    /* The generated LLASM references live guest globals by flat address.
-     * The first exported block label we have is `loc_38086` in the large
-     * BSS/stack region, and `stack_start` is the end of the same block.
-     * Translate those flat values back into real host memory; for the file-backed
-     * data window we allocate a small backing block because the binary itself is
-     * not mapped as a target image. */
-    if (flat >= 0x10370000u && flat <= 0x10501878u) {
-        return (void *)((uintptr_t)&loc_38086 - 0x103700c4u + flat);
-    }
-    if (flat >= 0xF4000u && flat <= 0x10501878u) {
-        return (void *)((uintptr_t)&stack_start - 0x10501878u + flat);
-    }
-    if (flat >= 0x90000u && flat < 0xF4000u) {
-        static const uint32_t obj2_data_size = 0xF4000u - 0x90000u;
-        if (ign_obj2_data_base == NULL) {
-            ign_obj2_data_base = (uint8_t *)x86_malloc(obj2_data_size + 4096u);
-            if (ign_obj2_data_base == NULL) return NULL;
-            memset(ign_obj2_data_base, 0, obj2_data_size + 4096u);
-        }
-        return ign_obj2_data_base + (flat - 0x90000u);
-    }
-    return NULL;
 }
 
 #ifdef __cplusplus

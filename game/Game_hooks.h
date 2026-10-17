@@ -47,4 +47,9 @@
 #include "IGN-runtime.h"
 #define GAME_FLIP_HOOK() IGN_SyncVideo()
 
+/* the Sound Blaster's ports (IGN-sb.c), before the shared ones (Game_dosrt.c) */
+#include "IGN-sb.h"
+#define GAME_DOS_PORT_IN(port, value) IGN_SbInPort(port, value)
+#define GAME_DOS_PORT_OUT(port, value) IGN_SbOutPort(port, value)
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

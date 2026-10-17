@@ -37,8 +37,8 @@
  *
  * AIL's timer service matters more than the sound: with a DIG driver the game
  * runs its per-frame tick as an AIL timer callback and reprograms the PIT
- * itself; Game_AIL_TimerInterrupt and IGN_runtime.c's IGN_CallGuestTimerCallback
- * are where that is rebuilt. */
+ * itself; Game_AIL_TimerInterrupt and Game_DosCallGuestTimer (SR-SDK's
+ * runtime/dos/Game_dosint.c) are where that is rebuilt. */
 
 #include <stdint.h>
 #include <stdio.h>

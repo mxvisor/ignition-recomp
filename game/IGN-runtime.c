@@ -82,9 +82,6 @@ extern "C" {
 #define IGN_VIDEO_MEMORY 0x100000u
 
 extern _cpu *x86_initialize_cpu(void);
-/* The handler every vector starts with (Game-llasm.llasm): it returns at once
- * (Game_DosIntInit). */
-extern void CCALL c_ign_null_isr(CPU);
 
 static int runtime_argc;
 static char **runtime_argv;
@@ -474,21 +471,10 @@ static int dpmi_call(Game_DosRegs *regs)
     }
 }
 
-/* The privileged-register and descriptor-table shadows the translated
- * `mov cr0`/`lsl`/`smsw`/`sidt` load (instruction_replacements.sci). The
- * fake IDT behind ign_idt_base is never dispatched through. */
-/* WATCOM int386x() dispatches a software interrupt by returning into a raw
- * `int N / ret` stub; loc_84230 stashes N here and returns into
- * ign_int86_thunk instead (see Game-llasm.llasm). */
-uint32_t ign_int86_no;
-uint32_t ign_cr0 = 0x13;
-uint32_t ign_ds_limit;
 /* SR emits a direct data alias for the MSW shadow used by `smsw [loc_38086]`.
  * Keep a host-side backing object for it so the generated LLASM resolves the
  * symbol without inventing a bogus guest-only layout. */
 volatile uint16_t loc_38086 = 0;
-static uint8_t ign_idt[2048];
-uint32_t ign_idt_base;
 
 /* The animation player's frame decoder. The original keeps it as machine code
  * in its data object, which the recompiler does not translate, so the 255-opcode
@@ -727,8 +713,6 @@ int IGN_RuntimeInit(void)
     uint16_t psp_top;
     uint16_t env_segment;
 
-    ign_idt_base = GAME_PTR_TO_GUEST32(ign_idt);
-    ign_ds_limit = 0x00ffffffu;
     Game_FrameBuffer = (uint8_t *)x86_malloc(IGN_VIDEO_MEMORY);
     if (Game_FrameBuffer == NULL) {
         fprintf(stderr, "Ignition: video memory allocation failed (%u bytes)\n", IGN_VIDEO_MEMORY);
@@ -744,8 +728,7 @@ int IGN_RuntimeInit(void)
     memset(vga_window_buffer, 0, IGN_VGA_WINDOW);
     ign_vga_window = GAME_PTR_TO_GUEST32(vga_window_buffer);
 
-    if (Game_DosRuntimeInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START,
-                            GAME_PTR_TO_GUEST32(c_ign_null_isr)) != 0) return -1;
+    if (Game_DosRuntimeInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START) != 0) return -1;
     ign_env_block = GAME_PTR_TO_GUEST32(Game_DosMemBase() + IGN_ENV_OFFSET);
     environ_array[0] = ign_env_block;
     environ_array[1] = 0;

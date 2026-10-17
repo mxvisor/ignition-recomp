@@ -5,22 +5,22 @@ loc_6F4BF,3,;dec edi, then skip the overlapped mov edi, ecx|sub ecx, edi, 1
 loc_7EDD5,3,;dec edi, then skip the overlapped mov edi, ecx|sub ecx, edi, 1
 
 loc_6F672,8,;o16 smsw [loc_38086]|mov tmp1, 0x0013|store16 tmp1, loc_38086, 2
-loc_6F685,4,;sidt [esp]|mov tmp1, 0x07ff|store16 tmp1, esp, 4|load tmp2, ign_idt_base, 4|add tmpadr, esp, 2|store tmp2, tmpadr, 2
+loc_6F685,4,;sidt [esp]|mov tmp1, 0x07ff|store16 tmp1, esp, 4|load tmp2, Game_DosIdtBase, 4|add tmpadr, esp, 2|store tmp2, tmpadr, 2
 
-loc_6F78C,3,;mov ecx, cr0|load ecx, ign_cr0, 4
-loc_6F795,3,;mov cr0, ecx|store ecx, ign_cr0, 4
-loc_6F85A,3,;mov ecx, cr0|load ecx, ign_cr0, 4
-loc_6F86A,3,;mov cr0, ecx|store ecx, ign_cr0, 4
+loc_6F78C,3,;mov ecx, cr0|load ecx, Game_DosCr0, 4
+loc_6F795,3,;mov cr0, ecx|store ecx, Game_DosCr0, 4
+loc_6F85A,3,;mov ecx, cr0|load ecx, Game_DosCr0, 4
+loc_6F86A,3,;mov cr0, ecx|store ecx, Game_DosCr0, 4
 
-loc_6FD10,3,;lsl eax, eax|load eax, ign_ds_limit, 4
-loc_6FF27,3,;lsl eax, eax|load eax, ign_ds_limit, 4
+loc_6FD10,3,;lsl eax, eax|load eax, Game_DosDsLimit, 4
+loc_6FF27,3,;lsl eax, eax|load eax, Game_DosDsLimit, 4
 
-loc_82156,3,;mov eax, cr0|load eax, ign_cr0, 4
-loc_8215D,3,;mov cr0, eax|store eax, ign_cr0, 4
-loc_821BD,3,;mov eax, cr0|load eax, ign_cr0, 4
-loc_821C2,3,;mov cr0, eax|store eax, ign_cr0, 4
-loc_822B5,3,;lsl eax, eax|load eax, ign_ds_limit, 4
-loc_84230,11,;lea esi,[esi+esi*2]; lea eax,cs:[esi+loc_842D6]; push eax|store esi, ign_int86_no, 4|PUSH ign_int86_thunk
+loc_82156,3,;mov eax, cr0|load eax, Game_DosCr0, 4
+loc_8215D,3,;mov cr0, eax|store eax, Game_DosCr0, 4
+loc_821BD,3,;mov eax, cr0|load eax, Game_DosCr0, 4
+loc_821C2,3,;mov cr0, eax|store eax, Game_DosCr0, 4
+loc_822B5,3,;lsl eax, eax|load eax, Game_DosDsLimit, 4
+loc_84230,11,;lea esi,[esi+esi*2]; lea eax,cs:[esi+loc_842D6]; push eax|store esi, Game_DosInt86No, 4|PUSH Game_DosInt86Thunk
 loc_6EE28,5,;add eax, 0xa0000|load tmp1, ign_vga_window, 4|add eax, eax, tmp1
 loc_6EE74,5,;add eax, 0xa0000|load tmp1, ign_vga_window, 4|add eax, eax, tmp1
 loc_6EE9B,5,;add eax, 0xa0000|load tmp1, ign_vga_window, 4|add eax, eax, tmp1

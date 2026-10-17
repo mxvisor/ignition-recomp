@@ -96,25 +96,12 @@ proc SR_AIL_set_sample_volume external
 proc SR_AIL_set_sample_loop_count external
 proc SR_AIL_sample_status external
 
-; The privileged-register and descriptor-table shadows the translated
-; `mov cr0`/`lsl`/`smsw`/`sidt` load (instruction_replacements.sci). ign_idt_base
-; needs a ~2 KB buffer behind it: a fake IDT for a `sidt` never dispatched
-; through.
-extern ign_cr0
-extern ign_ds_limit
-extern ign_idt_base
+include dos.llinc
 
 ; The generated startup sequence stores the CR0/MSW shadow into the original
 ; guest data symbol at loc_38086; it exists as an external alias in SR's
 ; global_aliases.sci and must be visible here too.
 extern loc_38086
-
-; WATCOM int386x()'s raw `int N / ret` stubs (instruction_replacements.sci,
-; loc_84230): ign_int86_thunk (Game-llasm.llasm) stands in for them, and
-; ign_int86_no hands it N. One slot is enough: int386x() is not reentrant and
-; this port is single-threaded.
-proc ign_int86_thunk external
-extern ign_int86_no
 
 ; The host buffer the game's A0000h video window is redirected to, as an
 ; address (instruction_replacements.sci loads it where the code builds one).

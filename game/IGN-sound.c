@@ -56,46 +56,6 @@
 extern "C" {
 #endif
 
-#define IGN_MIXER_CHANNELS 16
-
-static int audio_open;
-
-int Game_AudioInit(void)
-{
-    int audio_rate;
-    Uint16 audio_format;
-    int audio_channels;
-
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-        fprintf(stderr, "Ignition: no audio: %s\n", SDL_GetError());
-        return -1;
-    }
-    /* the format audio/pc.c's Init_Audio chose */
-    if (Mix_OpenAudio(Game_AudioRate, (Uint16)Game_AudioFormat, (int)Game_AudioChannels, Game_AudioBufferSize) != 0) {
-        fprintf(stderr, "Ignition: no audio: %s\n", Mix_GetError());
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return -1;
-    }
-    Mix_QuerySpec(&audio_rate, &audio_format, &audio_channels);
-    Mix_AllocateChannels(IGN_MIXER_CHANNELS);
-    audio_open = 1;
-    return 0;
-}
-
-void Game_AudioDeinit(void)
-{
-    if (!audio_open) return;
-    Mix_HaltChannel(-1);
-    Mix_CloseAudio();
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
-    audio_open = 0;
-}
-
-int Game_AudioIsOpen(void)
-{
-    return audio_open;
-}
-
 void Game_AIL_TimerInterrupt(void)
 {
     /* TODO: advance AIL's timers and call the guest timer callbacks. */

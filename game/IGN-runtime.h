@@ -31,8 +31,9 @@
 
 #include "Game_defs.h"     /* CCALL */
 #include "Game_vfs.h"      /* the DOS file layer this runtime shares with Game_vfs.c */
+#include "Game_dosregs.h" /* Game_DosRegs */
 
-/* What the rest of the port (main.c, the llasm glue, Game_hooks.h) asks of
+/* What the rest of the port (Game_hooks.h, the llasm glue) asks of
  * IGN-runtime.c; the DOS runtime itself is SR-SDK's runtime/dos. */
 
 #ifdef __cplusplus
@@ -44,6 +45,9 @@ void IGN_RuntimeDeinit(void);
 void IGN_RuntimeSetMainArgs(int argc, char *argv[]);
 /* Save the VBE window's bank into video memory, before a frame is read. */
 void IGN_SyncVideo(void);
+/* The hooks of Game_hooks.h */
+int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs);
+uint8_t *IGN_DosVideoWindow(uint32_t address, uint32_t size);
 
 #ifdef __cplusplus
 }

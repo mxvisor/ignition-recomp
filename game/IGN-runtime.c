@@ -194,7 +194,7 @@ static void vbe_set_size(uint32_t width, uint32_t height, int clear)
 }
 
 /* The host copy of a guest access to the A0000h window, or NULL. */
-uint8_t *Game_DosVideoWindow(uint32_t address, uint32_t size)
+uint8_t *IGN_DosVideoWindow(uint32_t address, uint32_t size)
 {
     if (vga_window_buffer == NULL || address < IGN_VGA_BASE || address + size > IGN_VGA_BASE + IGN_VGA_WINDOW) return NULL;
     return vga_window_buffer + (address - IGN_VGA_BASE);
@@ -598,8 +598,8 @@ void SR_CheckTimer(void)
     }
 }
 
-/* This game's services, before Game_dosint.c's. */
-int Game_DosInterrupt(uint8_t number, Game_DosRegs *regs)
+/* This game's services (GAME_DOS_INTERRUPT), before Game_dosint.c's. */
+int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs)
 {
     switch (number) {
     case 0x03:
@@ -665,23 +665,6 @@ int Game_DosInterrupt(uint8_t number, Game_DosRegs *regs)
     default:
         return 0;
     }
-}
-
-uint32_t CCALL X86_ReadFsDword(uint32_t addr)
-{
-    /* TODO: FS segment */
-    (void)addr;
-    return 0;
-}
-void CCALL X86_WriteFsDword(uint32_t addr, uint32_t value)
-{
-    /* TODO: FS segment */
-    (void)addr;
-    (void)value;
-}
-void Game_DumpGuestMemory(void)
-{
-    /* TODO: obj0+obj1+obj2 for a crash report. */
 }
 
 #if defined(_WIN32)

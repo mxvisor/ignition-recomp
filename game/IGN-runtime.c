@@ -68,6 +68,7 @@
 #include "Game_sound.h"
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
+#include "Game_dosfile.h"
 #include "llasm_cpu.h"
 
 #ifdef PTROFS_64BIT
@@ -88,10 +89,6 @@ extern uint64_t pointer_offset;
 extern "C" {
 #endif
 
-static char write_root[4096] = ".";
-static int write_root_is_data_root = 1;
-static game_file *handle_table[GAME_MAX_HANDLES];
-
 #define IGN_CF 0x0001u
 #define IGN_ZF 0x0040u
 #define IGN_MAX_VECTORS 256
@@ -107,20 +104,8 @@ static game_file *handle_table[GAME_MAX_HANDLES];
 #define IGN_VGA_BASE 0x000a0000u
 #define IGN_VGA_WINDOW 0x10000u
 #define IGN_VIDEO_MEMORY 0x100000u
-#define IGN_HANDLE_CON 5
-#define IGN_HANDLE_NUL 6
 
-typedef struct {
-    uint32_t edi;
-    uint32_t esi;
-    uint32_t ebp;
-    uint32_t ignored_esp;
-    uint32_t ebx;
-    uint32_t edx;
-    uint32_t ecx;
-    uint32_t eax;
-    uint32_t eflags;
-} interrupt_frame;
+typedef Game_DosRegs interrupt_frame;
 
 extern void CCALL Game_ExitMain_Asm(int32_t status);
 extern void CCALL c_ign_null_isr(CPU);
@@ -140,11 +125,6 @@ static unsigned int key_raw_read;
 static unsigned int key_raw_write;
 static uint8_t dos_ext_pending;
 static int dos_has_ext_pending;
-static uint32_t dos_dta;
-static char dos_find_dir[4096];
-static char dos_find_pattern[256];
-static int dos_find_active;
-static DIR *dos_find_stream;
 static int runtime_argc;
 static char **runtime_argv;
 static uint8_t *framebuffer;
@@ -314,241 +294,6 @@ static void *guest_ptr(uint32_t value)
     }
 
     return (void *)GAME_GUEST32_TO_PTR(value);
-}
-
-static uint16_t dos_error_from_errno(int value)
-{
-    switch (value) {
-        case ENOENT: return 2;
-        case ENOTDIR: return 3;
-        case EMFILE: return 4;
-        case EACCES:
-        case EPERM:
-        case EROFS: return 5;
-        case ENOMEM: return 8;
-        default: return 1;
-    }
-}
-
-static int dos_name_eq(const char *path, const char *name)
-{
-    size_t index;
-
-    if (path == NULL || name == NULL) return 0;
-
-    for (index = 0; name[index] != '\0'; index++) {
-        if (path[index] == '\0') return 0;
-        if (tolower((unsigned char)path[index]) != (unsigned char)name[index]) return 0;
-    }
-
-    return path[index] == '\0' || (path[index] == ':' && path[index + 1] == '\0');
-}
-
-static int equal_nocase(const char *left, const char *right);
-
-static int wildcard_match(const char *pattern, const char *name)
-{
-    if (*pattern == '\0') return *name == '\0';
-    if (*pattern == '*') return wildcard_match(pattern + 1, name) || (*name != '\0' && wildcard_match(pattern, name + 1));
-    if (*name == '\0') return 0;
-    return (*pattern == '?' || *pattern == *name) && wildcard_match(pattern + 1, name + 1);
-}
-
-static int match_name_nocase(const char *name, const char *pattern)
-{
-    size_t ni, pi;
-    char name_l[256];
-    char pattern_l[256];
-
-    if (name == NULL || pattern == NULL) return 0;
-
-    /* DOS treats *.* as "everything" (except . and ..), not "must contain a dot". */
-    if (equal_nocase(pattern, "*.*")) return name[0] != '\0' && strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
-
-    for (ni = 0; name[ni] != '\0' && ni + 1 < sizeof(name_l); ni++)
-        name_l[ni] = (char)tolower((unsigned char)name[ni]);
-    name_l[ni] = '\0';
-
-    for (pi = 0; pattern[pi] != '\0' && pi + 1 < sizeof(pattern_l); pi++)
-        pattern_l[pi] = (char)tolower((unsigned char)pattern[pi]);
-    pattern_l[pi] = '\0';
-
-    return wildcard_match(pattern_l, name_l);
-}
-
-static int equal_nocase(const char *left, const char *right)
-{
-    size_t index;
-
-    if (left == NULL || right == NULL) return 0;
-    for (index = 0; left[index] != '\0' && right[index] != '\0'; index++) {
-        if (tolower((unsigned char)left[index]) != tolower((unsigned char)right[index])) return 0;
-    }
-    return left[index] == '\0' && right[index] == '\0';
-}
-
-static int resolve_dir_nocase(const char *input_dir, char *resolved_dir, size_t resolved_size)
-{
-    char work[4096];
-    char current[4096];
-    char *segment;
-    char *saveptr;
-
-    if (input_dir == NULL || resolved_dir == NULL || resolved_size == 0) return -1;
-
-    snprintf(work, sizeof(work), "%s", input_dir);
-    if (work[0] == '\0') {
-        snprintf(resolved_dir, resolved_size, ".");
-        return 0;
-    }
-
-    if (work[0] == '/') snprintf(current, sizeof(current), "/");
-    else snprintf(current, sizeof(current), ".");
-
-    segment = strtok_r(work, "/", &saveptr);
-    while (segment != NULL) {
-        DIR *dir = opendir(current);
-        struct dirent *entry;
-        int found = 0;
-
-        if (dir == NULL) return -1;
-
-        while ((entry = readdir(dir)) != NULL) {
-            if (equal_nocase(entry->d_name, segment)) {
-                char next[4096];
-
-                if (!strcmp(current, "/"))
-                    snprintf(next, sizeof(next), "/%s", entry->d_name);
-                else {
-                    int n = snprintf(next, sizeof(next), "%s/%s", current, entry->d_name);
-                    if (n < 0 || (size_t)n >= sizeof(next)) {
-                        closedir(dir);
-                        return -1;
-                    }
-                }
-                snprintf(current, sizeof(current), "%s", next);
-                found = 1;
-                break;
-            }
-        }
-
-        closedir(dir);
-        if (!found) return -1;
-
-        segment = strtok_r(NULL, "/", &saveptr);
-    }
-
-    snprintf(resolved_dir, resolved_size, "%s", current);
-    return 0;
-}
-
-static void dos_write_dta_result(const char *name, uint8_t attr, uint32_t size)
-{
-    uint8_t *dta = (uint8_t *)guest_ptr(dos_dta);
-
-    if (dta == NULL) return;
-    memset(dta, 0, 43);
-    dta[21] = attr;
-    dta[26] = (uint8_t)(size & 0xffu);
-    dta[27] = (uint8_t)((size >> 8) & 0xffu);
-    dta[28] = (uint8_t)((size >> 16) & 0xffu);
-    dta[29] = (uint8_t)((size >> 24) & 0xffu);
-    snprintf((char *)(dta + 30), 13, "%s", name != NULL ? name : "");
-}
-
-static int dos_findfirst(const char *dos_pattern, uint16_t attr)
-{
-    const char *pattern = dos_pattern;
-    char host_pattern[4096];
-    char *slash;
-    DIR *dir;
-    struct dirent *entry;
-    char resolved_dir[4096];
-
-    (void)attr;
-
-    if (pattern != NULL && isalpha((unsigned char)pattern[0]) && pattern[1] == ':') pattern += 2;
-
-    if (Game_ResolveDataPath(pattern, host_pattern, sizeof(host_pattern)) != 0) return -1;
-
-    slash = strrchr(host_pattern, '/');
-    if (slash == NULL) {
-        snprintf(dos_find_dir, sizeof(dos_find_dir), ".");
-        int n = snprintf(dos_find_pattern, sizeof(dos_find_pattern), "%s", host_pattern);
-        if (n < 0 || (size_t)n >= sizeof(dos_find_pattern)) return -1;
-    } else {
-        *slash = '\0';
-        snprintf(dos_find_dir, sizeof(dos_find_dir), "%s", host_pattern[0] != '\0' ? host_pattern : ".");
-        snprintf(dos_find_pattern, sizeof(dos_find_pattern), "%s", slash + 1);
-    }
-
-    if (resolve_dir_nocase(dos_find_dir, resolved_dir, sizeof(resolved_dir)) == 0)
-        snprintf(dos_find_dir, sizeof(dos_find_dir), "%s", resolved_dir);
-
-    if (dos_find_stream != NULL) {
-        closedir(dos_find_stream);
-        dos_find_stream = NULL;
-    }
-
-    dir = opendir(dos_find_dir);
-    if (dir == NULL) {
-        return -1;
-    }
-
-    while ((entry = readdir(dir)) != NULL) {
-        struct stat st;
-        char full[4096];
-
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
-        if (!match_name_nocase(entry->d_name, dos_find_pattern)) continue;
-
-        int n = snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
-        if (n < 0 || (size_t)n >= sizeof(full)) {
-            closedir(dir);
-            dos_find_active = 0;
-            return -1;
-        }
-        if (stat(full, &st) != 0) continue;
-        dos_write_dta_result(entry->d_name, S_ISDIR(st.st_mode) ? 0x10u : 0x00u, (uint32_t)st.st_size);
-        dos_find_active = 1;
-        dos_find_stream = dir;
-        return 0;
-    }
-
-    closedir(dir);
-    dos_find_active = 0;
-    return -1;
-}
-
-static int dos_findnext(void)
-{
-    struct dirent *entry;
-
-    if (!dos_find_active || dos_find_stream == NULL) return -1;
-
-    while ((entry = readdir(dos_find_stream)) != NULL) {
-        struct stat st;
-        char full[4096];
-
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
-        if (!match_name_nocase(entry->d_name, dos_find_pattern)) continue;
-
-        int n = snprintf(full, sizeof(full), "%s/%s", dos_find_dir, entry->d_name);
-        if (n < 0 || (size_t)n >= sizeof(full)) {
-            closedir(dos_find_stream);
-            dos_find_stream = NULL;
-            dos_find_active = 0;
-            return -1;
-        }
-        if (stat(full, &st) != 0) continue;
-        dos_write_dta_result(entry->d_name, S_ISDIR(st.st_mode) ? 0x10u : 0x00u, (uint32_t)st.st_size);
-        return 0;
-    }
-
-    closedir(dos_find_stream);
-    dos_find_stream = NULL;
-    dos_find_active = 0;
-    return -1;
 }
 
 static uint8_t frame_ah(const interrupt_frame *frame) { return (uint8_t)(frame->eax >> 8); }
@@ -928,211 +673,9 @@ static int key_from_sdl_event(const SDL_KeyboardEvent *event, ign_key_event *key
 
 static void handle_dos_interrupt(interrupt_frame *frame)
 {
+    /* the file functions: Game_dosfile.c */
+    if (Game_DosFileCall(frame, guest_ptr)) return;
     switch (frame_ah(frame)) {
-        case 0x3c: {
-            const char *path = (const char *)guest_ptr(frame->edx);
-            game_file *file = Game_OpenGameFile(path, 'w', 0);
-            int handle;
-
-            if (file == NULL) {
-                set_ax(frame, dos_error_from_errno(errno));
-                set_carry(frame, 1);
-                return;
-            }
-
-            handle = Game_AttachHandle(file);
-            if (handle < 0) {
-                game_fclose(file);
-                set_ax(frame, 4);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, (uint16_t)handle);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x3d: {
-            const char *path = (const char *)guest_ptr(frame->edx);
-            uint8_t mode = frame_al(frame) & 0x03u;
-            char kind;
-            int update;
-            game_file *file;
-            int handle;
-
-            if (dos_name_eq(path, "con")) {
-                /* DOS character device: return a dedicated pseudo-handle. */
-                set_ax(frame, IGN_HANDLE_CON);
-                set_carry(frame, 0);
-                return;
-            }
-            if (dos_name_eq(path, "nul")) {
-                set_ax(frame, IGN_HANDLE_NUL);
-                set_carry(frame, 0);
-                return;
-            }
-
-            if (mode == 0) {
-                kind = 'r';
-                update = 0;
-            } else {
-                kind = 'r';
-                update = 1;
-            }
-
-            file = Game_OpenGameFile(path, kind, update);
-            if (file == NULL) {
-                set_ax(frame, dos_error_from_errno(errno));
-                set_carry(frame, 1);
-                return;
-            }
-
-            handle = Game_AttachHandle(file);
-            if (handle < 0) {
-                game_fclose(file);
-                set_ax(frame, 4);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, (uint16_t)handle);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x3e: {
-            int handle = frame_bx(frame);
-            game_file *file;
-
-            if (handle <= 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
-                set_carry(frame, 0);
-                return;
-            }
-
-            file = Game_HandleFile(handle);
-            if (file == NULL) {
-                set_ax(frame, 6);
-                set_carry(frame, 1);
-                return;
-            }
-
-            if (game_fclose(file) != 0) {
-                set_ax(frame, dos_error_from_errno(errno));
-                set_carry(frame, 1);
-                return;
-            }
-
-            Game_ReleaseHandle(handle);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x3f: {
-            int handle = frame_bx(frame);
-            uint16_t count = (uint16_t)frame->ecx;
-            void *buffer = guest_ptr(frame->edx);
-            game_file *file;
-            size_t done;
-
-            if (handle <= 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
-                set_ax(frame, 0);
-                set_carry(frame, 0);
-                return;
-            }
-
-            file = Game_HandleFile(handle);
-            if (file == NULL) {
-                set_ax(frame, 6);
-                set_carry(frame, 1);
-                return;
-            }
-
-            done = game_fread(buffer, count, file);
-            if (done < count && game_ferror(file)) {
-                game_clearerr(file);
-                set_ax(frame, 5);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, (uint16_t)done);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x40: {
-            int handle = frame_bx(frame);
-            uint16_t count = (uint16_t)frame->ecx;
-            const uint8_t *buffer = (const uint8_t *)guest_ptr(frame->edx);
-            game_file *file;
-            size_t done;
-
-            if (handle == 1 || handle == 2 || handle == IGN_HANDLE_CON || handle == IGN_HANDLE_NUL) {
-                /* Startup diagnostics write to DOS stdout/stderr here.  Keep
-                 * this path side-effect free in interrupt context and report
-                 * success so guest control flow matches DOS semantics. */
-                set_ax(frame, count);
-                set_carry(frame, 0);
-                return;
-            }
-
-            file = Game_HandleFile(handle);
-            if (file == NULL) {
-                set_ax(frame, 6);
-                set_carry(frame, 1);
-                return;
-            }
-
-            done = game_fwrite(buffer, count, file);
-            if (done != count) {
-                set_ax(frame, 5);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, (uint16_t)done);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x42: {
-            int handle = frame_bx(frame);
-            uint8_t whence_code = frame_al(frame);
-            int whence;
-            int32_t offset = (int32_t)(((uint32_t)(frame->ecx & 0xffffu) << 16) | (frame->edx & 0xffffu));
-            long position;
-            game_file *file;
-
-            if (whence_code == 0) whence = SEEK_SET;
-            else if (whence_code == 1) whence = SEEK_CUR;
-            else if (whence_code == 2) whence = SEEK_END;
-            else {
-                set_ax(frame, 1);
-                set_carry(frame, 1);
-                return;
-            }
-
-            file = Game_HandleFile(handle);
-            if (file == NULL) {
-                set_ax(frame, 6);
-                set_carry(frame, 1);
-                return;
-            }
-
-            if (game_fseek(file, offset, whence) != 0) {
-                set_ax(frame, 1);
-                set_carry(frame, 1);
-                return;
-            }
-
-            position = game_ftell(file);
-            if (position < 0) {
-                set_ax(frame, 1);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, (uint16_t)(position & 0xffff));
-            set_dx(frame, (uint16_t)((position >> 16) & 0xffff));
-            set_carry(frame, 0);
-            return;
-        }
         case 0x08: {
             uint8_t ch = dos_blocking_getch();
             frame->eax = (frame->eax & 0xffffff00u) | ch;
@@ -1232,38 +775,6 @@ static void handle_dos_interrupt(interrupt_frame *frame)
             set_carry(frame, 0);
             return;
         }
-        case 0x1a:
-            /* Set DTA address for AH=4Eh/4Fh file searches. */
-            dos_dta = frame->edx;
-            set_carry(frame, 0);
-            return;
-        case 0x4e: {
-            const char *pattern = (const char *)guest_ptr(frame->edx);
-            uint16_t attr = (uint16_t)frame->ecx;
-
-            if (trace_int_enabled())
-                fprintf(stderr, "  dos findfirst pattern='%s' attr=%04x dta=%08x\n",
-                        pattern != NULL ? pattern : "(null)", (unsigned)attr, (unsigned)dos_dta);
-
-            if (pattern == NULL || dos_findfirst(pattern, attr) != 0) {
-                set_ax(frame, 2);
-                set_carry(frame, 1);
-                return;
-            }
-
-            set_ax(frame, 0);
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x4f:
-            if (dos_findnext() != 0) {
-                set_ax(frame, 18);
-                set_carry(frame, 1);
-            } else {
-                set_ax(frame, 0);
-                set_carry(frame, 0);
-            }
-            return;
         case 0x30:
             /* Report DOS4GW signature and a supported extender major version. */
             frame->eax = 0x44580700u;
@@ -2231,138 +1742,6 @@ void CCALL X86_WriteMemProcedure(uint32_t address, uint32_t size, uint32_t value
     }
 }
 
-static const char *data_root(void)
-{
-    const char *dir = getenv("IGN_DATA_DIR");
-    return (dir != NULL && dir[0] != '\0') ? dir : ".";
-}
-
-int IGN_SelectWriteRoot(void)
-{
-    const char *env = getenv("IGN_WRITE_ROOT");
-
-    if (env != NULL && env[0] != '\0') {
-        snprintf(write_root, sizeof(write_root), "%s", env);
-        write_root_is_data_root = 0;
-        return 0;
-    }
-
-    /* No overlay when the data is beside the executable: write where it is. */
-    snprintf(write_root, sizeof(write_root), "%s", data_root());
-    write_root_is_data_root = 1;
-    return 0;
-}
-
-const char *Game_WriteRoot(void)
-{
-    return write_root;
-}
-
-int Game_WriteRootIsDataRoot(void)
-{
-    return write_root_is_data_root;
-}
-
-int Game_ResolveDataPath(const char *dos_path, char *host_path, size_t host_path_size)
-{
-    const char *dir = data_root();
-    size_t i;
-
-    if (dos_path == NULL) return -1;
-
-    if (strcmp(dir, ".") == 0) {
-        snprintf(host_path, host_path_size, "%s", dos_path);
-    } else {
-        snprintf(host_path, host_path_size, "%s/%s", dir, dos_path);
-    }
-
-    for (i = 0; host_path[i] != '\0'; i++) {
-        if (host_path[i] == '\\') host_path[i] = '/';
-    }
-
-    return 0;
-}
-
-int Game_GameDirWritePath(const char *dos_path, char *host_path, size_t host_path_size, void **new_in)
-{
-    const char *base = dos_path;
-
-    while (*base != '\0') {
-        if (*base == '\\' || *base == '/') base++;
-        else break;
-    }
-
-    if (new_in != NULL) *new_in = NULL;
-    snprintf(host_path, host_path_size, "%s/%s", write_root, base);
-
-    return 0;
-}
-
-void Game_GameDirAdded(void *new_in, const char *host_path)
-{
-    (void)new_in;
-    (void)host_path;
-}
-
-int Game_AttachHandle(game_file *file)
-{
-    int index;
-
-    if (file == NULL) return -1;
-
-    for (index = IGN_HANDLE_NUL + 1; index < GAME_MAX_HANDLES; index++) {
-        if (handle_table[index] == NULL) {
-            handle_table[index] = file;
-            return index;
-        }
-    }
-
-    return -1;
-}
-
-game_file *Game_HandleFile(int handle)
-{
-    if (handle < 0 || handle >= GAME_MAX_HANDLES) return NULL;
-    return handle_table[handle];
-}
-
-void Game_ReleaseHandle(int handle)
-{
-    if (handle >= 0 && handle < GAME_MAX_HANDLES) handle_table[handle] = NULL;
-}
-
-game_file *Game_OpenCdFile(const char *dos_path, int write, int *on_cd)
-{
-    game_file *file;
-
-    if (on_cd != NULL) *on_cd = 0;
-
-    if (!Game_CdPresent()) return NULL;
-
-    if (write) {
-        errno = EACCES;
-        return NULL;
-    }
-
-    file = Game_CdOpen(dos_path);
-    if (file != NULL) {
-        if (on_cd != NULL) *on_cd = 1;
-        return file;
-    }
-
-    /* Not on CD: let the host layer try write-root/data-root fallback. */
-    if (on_cd != NULL) *on_cd = 0;
-    return NULL;
-}
-
-int Game_TraceFileEnabled(void)
-{
-    static int enabled = -1;
-
-    if (enabled < 0) enabled = getenv("IGN_TRACE_FILE") != NULL;
-    return enabled;
-}
-
 void Game_DumpGuestMemory(void)
 {
     /* TODO: obj0+obj1+obj2 for a crash report. */
@@ -2484,7 +1863,6 @@ int IGN_RuntimeInit(void)
 #endif
     uint16_t psp_top;
     uint16_t env_segment;
-    const char *data_dir;
 
     ign_idt_base = GAME_PTR_TO_GUEST32(ign_idt);
     ign_ds_limit = 0x00ffffffu;
@@ -2518,7 +1896,6 @@ int IGN_RuntimeInit(void)
     key_raw_write = 0;
     dos_has_ext_pending = 0;
     dos_ext_pending = 0;
-    memset(handle_table, 0, sizeof(handle_table));
 
     psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
     memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
@@ -2538,24 +1915,14 @@ int IGN_RuntimeInit(void)
 #endif
     }
 
-    data_dir = getenv("IGN_DATA_DIR");
-    if (data_dir != NULL && data_dir[0] != '\0') {
-        if (chdir(data_dir) != 0) {
-            fprintf(stderr, "Ignition: cannot chdir to data root: %s\n", data_dir);
-            return -1;
-        }
-    }
-
-    if (IGN_SelectWriteRoot() != 0) {
-        fprintf(stderr, "Ignition: no usable write directory; set IGN_WRITE_ROOT to an absolute path\n");
-        return -1;
-    }
+    if (Game_FilesInit() != 0) return -1;
+    Game_DosFileInit();
 
     /* no audio device only silences the music */
     Game_AudioInit();
-    if (Game_CdInit(data_dir != NULL ? data_dir : ".") != 0) {
+    if (Game_CdInit(Game_DataRoot()) != 0) {
         fprintf(stderr, "Ignition: no usable CD image or disc directory in %s; set IGN_CD_IMAGE or IGN_DATA_DIR\n",
-                data_dir != NULL ? data_dir : ".");
+                Game_DataRoot());
         return -1;
     }
 
@@ -2572,6 +1939,8 @@ void IGN_RuntimeDeinit(void)
     Game_CdDeinit();
     IGN_SbShutdown();
     Game_AudioDeinit();
+    Game_DosFileDeinit();
+    Game_FilesDeinit();
     Game_DosMemDeinit();
 }
 

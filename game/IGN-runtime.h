@@ -44,11 +44,6 @@
 extern "C" {
 #endif
 
-/* IGN_WRITE_ROOT, else the game directory (ignfiles/ in the current directory
- * when the game data is not found); IGN_RuntimeInit calls it, and so may main
- * before it. */
-int IGN_SelectWriteRoot(void);
-
 /* Host address of a real-mode (DOS memory) flat address, NULL outside it. */
 uint8_t *IGN_LowmemFlat(uint32_t flat);
 

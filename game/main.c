@@ -229,7 +229,7 @@ static void Log_Open(void)
     FILE *log;
     int length;
 
-    if ((has_stdout && has_stderr) || IGN_SelectWriteRoot() != 0) return;
+    if ((has_stdout && has_stderr) || Game_SelectWriteRoot() != 0) return;
     CreateDirectoryA(Game_WriteRoot(), NULL);
     length = snprintf(Log_Path, sizeof(Log_Path), "%s\\ignition.log", Game_WriteRoot());
     if (length < 0 || length >= (int)sizeof(Log_Path) || (log = fopen(Log_Path, "w")) == NULL)

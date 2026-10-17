@@ -37,6 +37,11 @@
 /* the directory on the game's CD that tells a copy of the disc from an
  * installed game (Game_cdrom.c) */
 #define GAME_CD_MARKER "BALTAZAR"
+/* the game directory (Game_gamedir.c): a copy of the disc */
+#define GAME_DATA_MARKERS "MENUBKG.DAT", "IGN_DOS.BAT"
+/* The game runs from the disc: a path without a drive is looked up on the CD
+ * first (Game_gamedir.c), then in the game directory. */
+#define GAME_CD_CURRENT_DRIVE
 
 /* run in the flip thread before each frame is shown */
 #include "IGN-runtime.h"

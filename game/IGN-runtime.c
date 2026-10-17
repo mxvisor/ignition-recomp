@@ -26,9 +26,8 @@
  *
  * SKELETON: the write-root selection and the DOS file-handle table are real;
  * the guest services (DPMI, mode 13h, the fake IDT behind `sidt`, the self-
- * modifying-code shadows the `.sci` replacements refer to, key_available/
- * dos_blocking_getch, the AIL PIT timer, IGN_RequestPresent) are TODO and
- * return neutral values so the port compiles and links as a scaffold.
+ * modifying-code shadows the `.sci` replacements refer to, the AIL PIT timer,
+ * IGN_RequestPresent) are TODO and return neutral values so the port compiles and links as a scaffold.
  *
  * The game expects to run beside its data (disc root == installed directory):
  * LEVELS\, CARS\, GENERAL\, BALTAZAR\, FONTS\, ... Writes go to IGN_WRITE_ROOT,
@@ -69,6 +68,7 @@
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
 #include "Game_dosfile.h"
+#include "Game_doskbd.h"
 #include "llasm_cpu.h"
 
 #ifdef PTROFS_64BIT
@@ -90,10 +90,7 @@ extern "C" {
 #endif
 
 #define IGN_CF 0x0001u
-#define IGN_ZF 0x0040u
 #define IGN_MAX_VECTORS 256
-#define IGN_KEY_QUEUE_SIZE 64
-#define IGN_RAW_KEY_QUEUE_SIZE 128
 #define IGN_PSP_SIZE 0x100u
 #define IGN_LOWMEM_BASE 0x10000u
 #define IGN_LOWMEM_SIZE 0x80000u
@@ -113,18 +110,6 @@ extern void CCALL c_RunProcECX(CPU);
 extern _cpu *x86_initialize_cpu(void);
 
 static uint32_t interrupt_vectors[IGN_MAX_VECTORS];
-typedef struct {
-    uint8_t scan;
-    uint8_t ascii;
-} ign_key_event;
-static ign_key_event key_queue[IGN_KEY_QUEUE_SIZE];
-static unsigned int key_read;
-static unsigned int key_write;
-static uint8_t key_raw_queue[IGN_RAW_KEY_QUEUE_SIZE];
-static unsigned int key_raw_read;
-static unsigned int key_raw_write;
-static uint8_t dos_ext_pending;
-static int dos_has_ext_pending;
 static int runtime_argc;
 static char **runtime_argv;
 static uint8_t *framebuffer;
@@ -408,7 +393,6 @@ uint8_t *IGN_LowmemFlat(uint32_t flat)
 }
 
 static int trace_int_enabled(void);
-static int trace_kbd_enabled(void);
 
 static void psp_write_command_tail(void)
 {
@@ -439,253 +423,11 @@ static void psp_write_command_tail(void)
     Game_DosMemBase()[0x81 + pos] = 0x0d;
 }
 
-static int enqueue_key(uint8_t scan, uint8_t ascii)
-{
-    unsigned int next = (key_write + 1u) & (IGN_KEY_QUEUE_SIZE - 1u);
-    if (next == key_read) return 0;
-    key_queue[key_write].scan = scan;
-    key_queue[key_write].ascii = ascii;
-    key_write = next;
-    return 1;
-}
-
-static int dequeue_key(ign_key_event *key)
-{
-    if (key_read == key_write) return 0;
-    *key = key_queue[key_read];
-    key_read = (key_read + 1u) & (IGN_KEY_QUEUE_SIZE - 1u);
-    return 1;
-}
-
-static int peek_key(ign_key_event *key)
-{
-    if (key_read == key_write) return 0;
-    *key = key_queue[key_read];
-    return 1;
-}
-
-static int enqueue_raw_scancode(uint8_t code)
-{
-    unsigned int next = (key_raw_write + 1u) & (IGN_RAW_KEY_QUEUE_SIZE - 1u);
-    if (next == key_raw_read) return 0;
-    key_raw_queue[key_raw_write] = code;
-    key_raw_write = next;
-    return 1;
-}
-
-static int dequeue_raw_scancode(uint8_t *code)
-{
-    if (key_raw_read == key_raw_write) return 0;
-    *code = key_raw_queue[key_raw_read];
-    key_raw_read = (key_raw_read + 1u) & (IGN_RAW_KEY_QUEUE_SIZE - 1u);
-    return 1;
-}
-
-static int keycode_is_extended(SDL_Keycode key)
-{
-    switch (key) {
-        case SDLK_UP: case SDLK_DOWN: case SDLK_LEFT: case SDLK_RIGHT:
-        case SDLK_HOME: case SDLK_END: case SDLK_PAGEUP: case SDLK_PAGEDOWN:
-        case SDLK_INSERT: case SDLK_DELETE:
-        case SDLK_KP_ENTER: case SDLK_KP_DIVIDE: case SDLK_RCTRL: case SDLK_RALT:
-            return 1;
-        default:
-            return 0;
-    }
-}
-
-static uint8_t keycode_to_scancode(SDL_Keycode key)
-{
-    switch (key) {
-        case SDLK_a: return 0x1e;
-        case SDLK_b: return 0x30;
-        case SDLK_c: return 0x2e;
-        case SDLK_d: return 0x20;
-        case SDLK_e: return 0x12;
-        case SDLK_f: return 0x21;
-        case SDLK_g: return 0x22;
-        case SDLK_h: return 0x23;
-        case SDLK_i: return 0x17;
-        case SDLK_j: return 0x24;
-        case SDLK_k: return 0x25;
-        case SDLK_l: return 0x26;
-        case SDLK_m: return 0x32;
-        case SDLK_n: return 0x31;
-        case SDLK_o: return 0x18;
-        case SDLK_p: return 0x19;
-        case SDLK_q: return 0x10;
-        case SDLK_r: return 0x13;
-        case SDLK_s: return 0x1f;
-        case SDLK_t: return 0x14;
-        case SDLK_u: return 0x16;
-        case SDLK_v: return 0x2f;
-        case SDLK_w: return 0x11;
-        case SDLK_x: return 0x2d;
-        case SDLK_y: return 0x15;
-        case SDLK_z: return 0x2c;
-        case SDLK_1: return 0x02;
-        case SDLK_2: return 0x03;
-        case SDLK_3: return 0x04;
-        case SDLK_4: return 0x05;
-        case SDLK_5: return 0x06;
-        case SDLK_6: return 0x07;
-        case SDLK_7: return 0x08;
-        case SDLK_8: return 0x09;
-        case SDLK_9: return 0x0a;
-        case SDLK_0: return 0x0b;
-        case SDLK_MINUS: return 0x0c;
-        case SDLK_EQUALS: return 0x0d;
-        case SDLK_BACKSPACE: return 0x0e;
-        case SDLK_TAB: return 0x0f;
-        case SDLK_LEFTBRACKET: return 0x1a;
-        case SDLK_RIGHTBRACKET: return 0x1b;
-        case SDLK_RETURN: return 0x1c;
-        case SDLK_SEMICOLON: return 0x27;
-        case SDLK_QUOTE: return 0x28;
-        case SDLK_BACKQUOTE: return 0x29;
-        case SDLK_BACKSLASH: return 0x2b;
-        case SDLK_COMMA: return 0x33;
-        case SDLK_PERIOD: return 0x34;
-        case SDLK_SLASH: return 0x35;
-        case SDLK_SPACE: return 0x39;
-        case SDLK_ESCAPE: return 0x01;
-        case SDLK_UP: return 0x48;
-        case SDLK_DOWN: return 0x50;
-        case SDLK_LEFT: return 0x4b;
-        case SDLK_RIGHT: return 0x4d;
-        case SDLK_HOME: return 0x47;
-        case SDLK_END: return 0x4f;
-        case SDLK_PAGEUP: return 0x49;
-        case SDLK_PAGEDOWN: return 0x51;
-        case SDLK_INSERT: return 0x52;
-        case SDLK_DELETE: return 0x53;
-        case SDLK_F1: return 0x3b;
-        case SDLK_F2: return 0x3c;
-        case SDLK_F3: return 0x3d;
-        case SDLK_F4: return 0x3e;
-        case SDLK_F5: return 0x3f;
-        case SDLK_F6: return 0x40;
-        case SDLK_F7: return 0x41;
-        case SDLK_F8: return 0x42;
-        case SDLK_F9: return 0x43;
-        case SDLK_F10: return 0x44;
-        case SDLK_F11: return 0x57;
-        case SDLK_F12: return 0x58;
-        case SDLK_KP_0: return 0x52;
-        case SDLK_KP_1: return 0x4f;
-        case SDLK_KP_2: return 0x50;
-        case SDLK_KP_3: return 0x51;
-        case SDLK_KP_4: return 0x4b;
-        case SDLK_KP_5: return 0x4c;
-        case SDLK_KP_6: return 0x4d;
-        case SDLK_KP_7: return 0x47;
-        case SDLK_KP_8: return 0x48;
-        case SDLK_KP_9: return 0x49;
-        case SDLK_KP_PERIOD: return 0x53;
-        case SDLK_KP_ENTER: return 0x1c;
-        default: return 0;
-    }
-}
-
-static uint8_t shifted_ascii(uint8_t ascii)
-{
-    switch (ascii) {
-        case '1': return '!';
-        case '2': return '@';
-        case '3': return '#';
-        case '4': return '$';
-        case '5': return '%';
-        case '6': return '^';
-        case '7': return '&';
-        case '8': return '*';
-        case '9': return '(';
-        case '0': return ')';
-        case '-': return '_';
-        case '=': return '+';
-        case '[': return '{';
-        case ']': return '}';
-        case '\\': return '|';
-        case ';': return ':';
-        case '\'': return '"';
-        case ',': return '<';
-        case '.': return '>';
-        case '/': return '?';
-        case '`': return '~';
-        default: return ascii;
-    }
-}
-
-static uint8_t keycode_to_ascii(SDL_Keycode key, SDL_Keymod mod)
-{
-    if (key >= SDLK_a && key <= SDLK_z) {
-        uint8_t ascii = (uint8_t)('a' + (key - SDLK_a));
-        const int upper = ((mod & KMOD_SHIFT) != 0) != ((mod & KMOD_CAPS) != 0);
-        if (upper) ascii = (uint8_t)(ascii - ('a' - 'A'));
-        return ascii;
-    }
-
-    if (key >= SDLK_0 && key <= SDLK_9) {
-        uint8_t ascii = (uint8_t)('0' + (key - SDLK_0));
-        if (mod & KMOD_SHIFT) ascii = shifted_ascii(ascii);
-        return ascii;
-    }
-
-    switch (key) {
-        case SDLK_RETURN: return 0x0d;
-        case SDLK_ESCAPE: return 0x1b;
-        case SDLK_BACKSPACE: return 0x08;
-        case SDLK_TAB: return 0x09;
-        case SDLK_SPACE: return ' ';
-        case SDLK_MINUS: return (mod & KMOD_SHIFT) ? '_' : '-';
-        case SDLK_EQUALS: return (mod & KMOD_SHIFT) ? '+' : '=';
-        case SDLK_LEFTBRACKET: return (mod & KMOD_SHIFT) ? '{' : '[';
-        case SDLK_RIGHTBRACKET: return (mod & KMOD_SHIFT) ? '}' : ']';
-        case SDLK_BACKSLASH: return (mod & KMOD_SHIFT) ? '|' : '\\';
-        case SDLK_SEMICOLON: return (mod & KMOD_SHIFT) ? ':' : ';';
-        case SDLK_QUOTE: return (mod & KMOD_SHIFT) ? '"' : '\'';
-        case SDLK_COMMA: return (mod & KMOD_SHIFT) ? '<' : ',';
-        case SDLK_PERIOD: return (mod & KMOD_SHIFT) ? '>' : '.';
-        case SDLK_SLASH: return (mod & KMOD_SHIFT) ? '?' : '/';
-        case SDLK_BACKQUOTE: return (mod & KMOD_SHIFT) ? '~' : '`';
-        case SDLK_KP_0: if (mod & KMOD_NUM) return '0'; break;
-        case SDLK_KP_1: if (mod & KMOD_NUM) return '1'; break;
-        case SDLK_KP_2: if (mod & KMOD_NUM) return '2'; break;
-        case SDLK_KP_3: if (mod & KMOD_NUM) return '3'; break;
-        case SDLK_KP_4: if (mod & KMOD_NUM) return '4'; break;
-        case SDLK_KP_5: if (mod & KMOD_NUM) return '5'; break;
-        case SDLK_KP_6: if (mod & KMOD_NUM) return '6'; break;
-        case SDLK_KP_7: if (mod & KMOD_NUM) return '7'; break;
-        case SDLK_KP_8: if (mod & KMOD_NUM) return '8'; break;
-        case SDLK_KP_9: if (mod & KMOD_NUM) return '9'; break;
-        case SDLK_KP_PERIOD: if (mod & KMOD_NUM) return '.'; break;
-        case SDLK_KP_ENTER: return 0x0d;
-    }
-
-    return 0;
-}
-
-static int key_from_sdl_event(const SDL_KeyboardEvent *event, ign_key_event *key)
-{
-    key->scan = keycode_to_scancode(event->keysym.sym);
-    key->ascii = keycode_to_ascii(event->keysym.sym, (SDL_Keymod)event->keysym.mod);
-    return key->scan != 0 || key->ascii != 0;
-}
-
 static void handle_dos_interrupt(interrupt_frame *frame)
 {
-    /* the file functions: Game_dosfile.c */
-    if (Game_DosFileCall(frame, guest_ptr)) return;
+    /* the file functions: Game_dosfile.c; the keyboard (08h, 0Bh): Game_doskbd.c */
+    if (Game_DosFileCall(frame, guest_ptr) || Game_DosKbdInt21(frame)) return;
     switch (frame_ah(frame)) {
-        case 0x08: {
-            uint8_t ch = dos_blocking_getch();
-            frame->eax = (frame->eax & 0xffffff00u) | ch;
-            set_carry(frame, 0);
-            return;
-        }
-        case 0x0b:
-            frame->eax = (frame->eax & 0xffffff00u) | (key_available() ? 0xffu : 0u);
-            set_carry(frame, 0);
-            return;
         case 0x44: {
             /* Set/reset/query display mode.  The extender calls this on its way
              * into protected mode and before every mode switch, and reads the
@@ -1353,7 +1095,7 @@ void SR_CheckTimer(void)
     /* the window was closed: leave the guest code (Game_MainThread then reports 0) */
     if (Thread_Exit) Game_StopMain();
 
-    IGN_DrainEventKeys();
+    Game_DosKbdDrain();
     if (now - last_present >= 14u) {
         IGN_RequestPresent();
         last_present = now;
@@ -1384,44 +1126,24 @@ static void trace_int_out(const interrupt_frame *frame)
             (frame->eflags & IGN_CF) ? 1u : 0u);
 }
 
-/* The game installs its own IRQ 1 handler (vector 9) and reads port 60h from
- * it, so a make/break code has to be delivered as an interrupt. The game polls
- * the BIOS clock (int 1Ah) all the time, which is where pending codes get
- * delivered; a handler that leaves the code unread drops it. */
-#define IGN_KEY_MIN_HOLD_MS 60u
-
-static void deliver_keyboard_irqs(void)
+/* The keyboard's IRQ 1 (Game_doskbd.c).  The game installs its own handler
+ * (vector 9) and reads port 60h from it; it polls the BIOS clock (int 1Ah) all
+ * the time, which is where waiting codes get delivered. */
+extern "C" int Game_CallGuestInterrupt(uint8_t vector)
 {
-    static uint32_t make_tick;
+    return call_guest_interrupt_vector(vector);
+}
 
-    IGN_DrainEventKeys();
-    while (key_raw_read != key_raw_write) {
-        unsigned int before = key_raw_read;
-        uint8_t code = key_raw_queue[key_raw_read];
-        if (code == 0xe0u && ((key_raw_read + 1u) & (IGN_RAW_KEY_QUEUE_SIZE - 1u)) != key_raw_write)
-            code = key_raw_queue[(key_raw_read + 1u) & (IGN_RAW_KEY_QUEUE_SIZE - 1u)];
-        else if (code == 0xe0u) break;
-        /* The event loop can hand over a key's press and release in one batch;
-         * the game samples key state, so a release too soon after the press
-         * would hide the press. Hold the release back for a few frames. */
-        if (code & 0x80u) {
-            if (SDL_GetTicks() - make_tick < IGN_KEY_MIN_HOLD_MS) break;
-        } else {
-            make_tick = SDL_GetTicks();
-        }
-        if (trace_kbd_enabled()) fprintf(stderr, "kbd irq1 -> %08x\n", interrupt_vectors[9]);
-        if (!call_guest_interrupt_vector(0x09) || key_raw_read == before) {
-            key_raw_read = (key_raw_read + 1u) & (IGN_RAW_KEY_QUEUE_SIZE - 1u);
-        }
-        if (guest_isr_running) break;
-    }
+extern "C" int Game_GuestIsrRunning(void)
+{
+    return guest_isr_running;
 }
 
 static void dispatch_interrupt(const uint8_t IntNum, void *regs)
 {
     interrupt_frame *frame = (interrupt_frame *)regs;
 
-    if (IntNum == 0x1a) deliver_keyboard_irqs();
+    if (IntNum == 0x1a) Game_DosKbdDeliverIrq();
 
     switch (IntNum) {
         case 0x03:
@@ -1464,38 +1186,7 @@ static void dispatch_interrupt(const uint8_t IntNum, void *regs)
             }
             break;
         case 0x16:
-            if (frame_ah(frame) == 0x00 || frame_ah(frame) == 0x10) {
-                ign_key_event key;
-
-                if (trace_kbd_enabled()) fprintf(stderr, "int16 ah=%02x waiting for key (queue read=%u write=%u raw=%u/%u)\n", frame_ah(frame), key_read, key_write, key_raw_read, key_raw_write);
-                while (!Thread_Exit) {
-                    IGN_DrainEventKeys();
-                    if (dequeue_key(&key)) {
-                        if (trace_kbd_enabled()) fprintf(stderr, "int16 ah=%02x consumed key scan=%02x ascii=%02x\n", frame_ah(frame), key.scan, key.ascii);
-                        set_ax(frame, (uint16_t)(((uint16_t)key.scan << 8) | key.ascii));
-                        return;
-                    }
-                    SDL_Delay(1);
-                }
-
-                if (trace_kbd_enabled()) fprintf(stderr, "int16 ah=%02x exit without key\n", frame_ah(frame));
-                set_ax(frame, 0);
-                return;
-            }
-            if (frame_ah(frame) == 0x01 || frame_ah(frame) == 0x11) {
-                ign_key_event key;
-
-                IGN_DrainEventKeys();
-                if (peek_key(&key)) {
-                    if (trace_kbd_enabled()) fprintf(stderr, "int16 ah=%02x peek key scan=%02x ascii=%02x\n", frame_ah(frame), key.scan, key.ascii);
-                    set_ax(frame, (uint16_t)(((uint16_t)key.scan << 8) | key.ascii));
-                    frame->eflags &= ~IGN_ZF;
-                } else {
-                    if (trace_kbd_enabled()) fprintf(stderr, "int16 ah=%02x no pending key (ZF=1)\n", frame_ah(frame));
-                    frame->eflags |= IGN_ZF;
-                }
-                return;
-            }
+            if (Game_DosKbdInt16(frame)) return;
             break;
         case 0x1a:
             if (frame_ah(frame) == 0) {
@@ -1552,14 +1243,6 @@ void CCALL X86_InterruptProcedure(const uint8_t IntNum, void *regs)
     if (trace_int_enabled()) trace_int_out(frame);
 }
 
-static int ign_trace_kbd = -1;
-
-static int trace_kbd_enabled(void)
-{
-    if (ign_trace_kbd < 0) ign_trace_kbd = getenv("IGN_TRACE_KBD") != NULL;
-    return ign_trace_kbd;
-}
-
 /* PIT channel 0: a free-running 16-bit down counter at 1193182 Hz taken from
  * the host clock. A counter-latch command on port 0x43 freezes it, and port
  * 0x40 then yields the low and the high byte in turn (the game's timing code
@@ -1592,25 +1275,7 @@ uint32_t CCALL X86_InPortProcedure(uint16_t port, uint32_t size)
             return hi;
         }
     }
-    if (port == 0x60) {
-        uint8_t code;
-        ign_key_event key;
-        if (dequeue_raw_scancode(&code)) {
-            if (trace_kbd_enabled()) fprintf(stderr, "kbd port 0x60 read raw scan=%02x\n", code);
-            return code;
-        }
-        if (dequeue_key(&key)) {
-            if (trace_kbd_enabled()) fprintf(stderr, "kbd port 0x60 read key scan=%02x ascii=%02x\n", key.scan, key.ascii);
-            return key.scan;
-        }
-        if (trace_kbd_enabled()) fprintf(stderr, "kbd port 0x60 empty (queue read=%u write=%u raw=%u/%u)\n", key_read, key_write, key_raw_read, key_raw_write);
-        return 0;
-    }
-    if (port == 0x64) {
-        const int avail = key_available();
-        if (trace_kbd_enabled()) fprintf(stderr, "kbd port 0x64 avail=%d (queue read=%u write=%u raw=%u/%u)\n", avail, key_read, key_write, key_raw_read, key_raw_write);
-        return avail ? 1u : 0u;
-    }
+    if (port == 0x60 || port == 0x64) return Game_DosKbdPort(port);
     if (port == 0x3c7) return dac_state;
     if (port == 0x3c8) return dac_write_index;
     if (port == 0x3c9) {
@@ -1747,94 +1412,6 @@ void Game_DumpGuestMemory(void)
     /* TODO: obj0+obj1+obj2 for a crash report. */
 }
 
-int key_available(void)
-{
-    return dos_has_ext_pending || key_read != key_write || key_raw_read != key_raw_write;
-}
-
-uint8_t dos_blocking_getch(void)
-{
-    ign_key_event key;
-
-    if (dos_has_ext_pending) {
-        dos_has_ext_pending = 0;
-        return dos_ext_pending;
-    }
-
-    while (!Thread_Exit) {
-        IGN_DrainEventKeys();
-        if (dequeue_key(&key)) {
-            if (key.ascii != 0) return key.ascii;
-            if (key.scan != 0) {
-                dos_ext_pending = key.scan;
-                dos_has_ext_pending = 1;
-                return 0;
-            }
-        }
-        SDL_Delay(10);
-    }
-
-    return 0;
-}
-
-uint8_t dos_scan_to_ascii(uint8_t scan_code)
-{
-    switch (scan_code) {
-        case 0x02: return '1';
-        case 0x03: return '2';
-        case 0x04: return '3';
-        case 0x05: return '4';
-        case 0x06: return '5';
-        case 0x07: return '6';
-        case 0x08: return '7';
-        case 0x09: return '8';
-        case 0x0a: return '9';
-        case 0x0b: return '0';
-        case 0x0c: return '-';
-        case 0x0d: return '=';
-        case 0x0e: return 0x08;
-        case 0x0f: return 0x09;
-        case 0x10: return 'q';
-        case 0x11: return 'w';
-        case 0x12: return 'e';
-        case 0x13: return 'r';
-        case 0x14: return 't';
-        case 0x15: return 'y';
-        case 0x16: return 'u';
-        case 0x17: return 'i';
-        case 0x18: return 'o';
-        case 0x19: return 'p';
-        case 0x1a: return '[';
-        case 0x1b: return ']';
-        case 0x1c: return 0x0d;
-        case 0x1e: return 'a';
-        case 0x1f: return 's';
-        case 0x20: return 'd';
-        case 0x21: return 'f';
-        case 0x22: return 'g';
-        case 0x23: return 'h';
-        case 0x24: return 'j';
-        case 0x25: return 'k';
-        case 0x26: return 'l';
-        case 0x27: return ';';
-        case 0x28: return '\'';
-        case 0x29: return '`';
-        case 0x2b: return '\\';
-        case 0x2c: return 'z';
-        case 0x2d: return 'x';
-        case 0x2e: return 'c';
-        case 0x2f: return 'v';
-        case 0x30: return 'b';
-        case 0x31: return 'n';
-        case 0x32: return 'm';
-        case 0x33: return ',';
-        case 0x34: return '.';
-        case 0x35: return '/';
-        case 0x39: return ' ';
-        default: return 0;
-    }
-}
-
 #if defined(_WIN32)
 /* A crash report for the game thread: where the host code stopped and the
  * guest registers and stack at that point. */
@@ -1890,12 +1467,7 @@ int IGN_RuntimeInit(void)
     environ_array[1] = 0;
     ign_environ = GAME_PTR_TO_GUEST32(environ_array);
 
-    key_read = 0;
-    key_write = 0;
-    key_raw_read = 0;
-    key_raw_write = 0;
-    dos_has_ext_pending = 0;
-    dos_ext_pending = 0;
+    Game_DosKbdInit();
 
     psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
     memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
@@ -1962,39 +1534,6 @@ void IGN_RequestPresent(void)
     event.user.data1 = NULL;
     event.user.data2 = NULL;
     SDL_PushEvent(&event);
-}
-
-void IGN_DrainEventKeys(void)
-{
-    while (Game_KQueueRead != Game_KQueueWrite) {
-        SDL_Event *event = &Game_EventKQueue[Game_KQueueRead];
-        uint8_t scan;
-        Game_KQueueRead = (Game_KQueueRead + 1u) & (GAME_KQUEUE_LENGTH - 1u);
-
-        if ((event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) && !event->key.repeat) {
-            scan = keycode_to_scancode(event->key.keysym.sym);
-            if (scan != 0) {
-                /* the keys of the grey block send E0 before the code, which is
-                 * how the game tells the arrows from the numeric keypad */
-                if (keycode_is_extended(event->key.keysym.sym)) enqueue_raw_scancode(0xe0);
-                if (event->type == SDL_KEYUP) {
-                    enqueue_raw_scancode((uint8_t)(scan | 0x80u));
-                    if (trace_kbd_enabled()) fprintf(stderr, "kbd enqueue raw break scan=%02x sym=%d\n", scan, event->key.keysym.sym);
-                } else {
-                    enqueue_raw_scancode(scan);
-                    if (trace_kbd_enabled()) fprintf(stderr, "kbd enqueue raw make scan=%02x sym=%d\n", scan, event->key.keysym.sym);
-                }
-            }
-        }
-
-        if (event->type == SDL_KEYDOWN && !event->key.repeat) {
-            ign_key_event key;
-            if (key_from_sdl_event(&event->key, &key)) {
-                enqueue_key(key.scan, key.ascii);
-                if (trace_kbd_enabled()) fprintf(stderr, "kbd enqueue ascii scan=%02x ascii=%02x sym=%d\n", key.scan, key.ascii, event->key.keysym.sym);
-            }
-        }
-    }
 }
 
 void IGN_ProgramPit(uint32_t divisor)

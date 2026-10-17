@@ -36,8 +36,7 @@
  *
  * SKELETON: only the write-root and DOS file-handle layer is written; the
  * guest services (DPMI, mode 13h, the fake IDT behind `sidt`, the self-
- * modifying-code shadows of IGN-runtime.c, key_available/dos_blocking_getch,
- * the AIL PIT timer) still return TODO values.  The interface below is what
+ * modifying-code shadows of IGN-runtime.c, the AIL PIT timer) still return TODO values.  The interface below is what
  * the rest of the port (main.c, Game_vfs.c, IGN-sound.c) is written against. */
 
 #ifdef __cplusplus
@@ -47,14 +46,10 @@ extern "C" {
 /* Host address of a real-mode (DOS memory) flat address, NULL outside it. */
 uint8_t *IGN_LowmemFlat(uint32_t flat);
 
-int key_available(void);
-uint8_t dos_blocking_getch(void);
-uint8_t dos_scan_to_ascii(uint8_t scan_code);
 int IGN_RuntimeInit(void);
 void IGN_RuntimeDeinit(void);
 void IGN_RuntimeSetMainArgs(int argc, char *argv[]);
 void IGN_RequestPresent(void);
-void IGN_DrainEventKeys(void);
 /* Reprogram channel 0 as a guest `out 43h/40h` sequence would (IGN-sound.c's
  * AIL timers). */
 void IGN_ProgramPit(uint32_t divisor);

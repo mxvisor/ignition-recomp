@@ -65,7 +65,7 @@ regen-llasm: gen
 # with ogg tracks, as game/portable.cfg describes it.  Needs python3 + ffmpeg.
 # Built once; delete build/dist/portable to rebuild it.
 portable-data:
-	@if [ -f "$(PORTABLE_DATA)/ign_3dfx.exe" ]; then \
+	@if [ -f "$(PORTABLE_DATA)/Ign_3dfx.exe" ]; then \
 		echo "==> Portable data: $(PORTABLE_DATA)"; \
 	else \
 		command -v python3 >/dev/null || { echo "python3 not found"; exit 1; }; \

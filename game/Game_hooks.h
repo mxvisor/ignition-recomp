@@ -61,4 +61,8 @@
 #define GAME_DOS_INTERRUPT(number, regs) IGN_DosInterrupt(number, regs)
 #define GAME_DOS_VIDEO_WINDOW(address, size) IGN_DosVideoWindow(address, size)
 
+/* the port starts at the game's C main (the alias main_), not at the Watcom
+ * startup code */
+#define GAME_ENTRY c_main_
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

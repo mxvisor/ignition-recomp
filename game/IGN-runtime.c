@@ -68,7 +68,9 @@
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
 #include "Game_dosfile.h"
+#include "Game_doscd.h"
 #include "Game_doskbd.h"
+#include "Game_dospit.h"
 #include "llasm_cpu.h"
 
 #ifdef PTROFS_64BIT
@@ -599,127 +601,6 @@ static void handle_dos_interrupt(interrupt_frame *frame)
     }
 }
 
-/* MSCDEX device driver request (INT 2Fh AX=1510h): ES:BX is the request
- * header (command at +2, status at +3).  IOCTL input (3) answers from the
- * cue sheet's table of contents, PLAY/STOP/RESUME AUDIO (84h/85h/88h) go to
- * Game_music.c; Red Book MSF is the frame count plus the 150-frame lead-in. */
-static uint32_t cd_msf(int32_t frames)
-{
-    frames += 150;
-    return (uint32_t)(frames % 75) | ((uint32_t)((frames / 75) % 60) << 8) | ((uint32_t)(frames / 4500) << 16);
-}
-
-static int32_t cd_msf_to_frames(uint32_t msf)
-{
-    return (int32_t)(((msf >> 16) & 0xffu) * 4500u + ((msf >> 8) & 0xffu) * 75u + (msf & 0xffu)) - 150;
-}
-
-static void mscdex_request(uint32_t *regs)
-{
-    const uint32_t es = ((uint16_t *)regs)[0x22 / 2];
-    uint8_t *request = lowmem_flat((es << 4) + (regs[4] & 0xffffu));
-    if (request == NULL) return;
-    const uint8_t command = request[2];
-    uint8_t *control = lowmem_flat(((uint32_t)*(uint16_t *)(request + 0x10) << 4) + *(uint16_t *)(request + 0x0e));
-    int first, last;
-    int32_t leadout;
-
-    *(uint16_t *)(request + 3) = 0x0100;
-    {
-        int playing_track, playing_paused;
-        int32_t playing_frame;
-        uint32_t playing_left;
-
-        /* the busy bit tells the game audio is still playing */
-        if (Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused) && !playing_paused)
-            *(uint16_t *)(request + 3) = 0x0300;
-    }
-    if (trace_int_enabled()) fprintf(stderr, "  mscdex request cmd=%02x sub=%02x\n", command, control != NULL ? control[0] : 0xff);
-    if (command == 0x84) {
-        int32_t start = (int32_t)*(uint32_t *)(request + 0x0e);
-        const uint32_t sectors = *(uint32_t *)(request + 0x12);
-        if (request[0x0d] == 1) start = cd_msf_to_frames((uint32_t)start);
-        int track = 0;
-        if (Game_CdTocRange(&first, &last, &leadout) == 0) {
-            for (int candidate = first; candidate <= last; candidate++) {
-                int32_t at;
-                int audio;
-                if (Game_CdTrackInfo(candidate, &at, &audio) == 0 && audio && at <= start) track = candidate;
-            }
-        }
-        if (trace_int_enabled()) fprintf(stderr, "  play mode=%u start=%d sectors=%u -> track %d\n", request[0x0d], start, sectors, track);
-        if (track == 0) {
-            *(uint16_t *)(request + 3) = 0x810c;   /* general failure: not an audio position */
-            return;
-        }
-        int32_t at;
-        int audio;
-        Game_CdTrackInfo(track, &at, &audio);
-        Game_MusicPlay(track, (uint32_t)(start - at), sectors);
-    } else if (command == 0x85) {
-        Game_MusicStop();
-    } else if (command == 0x88) {
-        Game_MusicResume();
-    } else if (command == 0x03 && control != NULL) {
-        const int have_toc = Game_CdTocRange(&first, &last, &leadout) == 0;
-        switch (control[0]) {
-            case 0x06: *(uint32_t *)(control + 1) = 0x00000200u; break;     /* device status: Red Book audio */
-            case 0x08: *(uint32_t *)(control + 1) = (uint32_t)leadout; break; /* volume size, sectors */
-            case 0x09: control[1] = 1; break;                               /* media not changed */
-            case 0x0a:
-                if (!have_toc) { *(uint16_t *)(request + 3) = 0x8102; break; }
-                control[1] = (uint8_t)first;
-                control[2] = (uint8_t)last;
-                *(uint32_t *)(control + 3) = cd_msf(leadout);
-                break;
-            case 0x0b: {
-                int32_t at;
-                int audio;
-                if (Game_CdTrackInfo(control[1], &at, &audio) != 0) { *(uint16_t *)(request + 3) = 0x810f; break; }
-                *(uint32_t *)(control + 2) = cd_msf(at);
-                control[6] = audio ? 0x00 : 0x40;
-                break;
-            }
-            case 0x0c: {
-                /* audio Q-channel: control/ADR, track, index, position in the
-                 * track and on the disc (minutes, seconds, frames) */
-                int playing_track, playing_paused;
-                int32_t playing_frame, at;
-                uint32_t playing_left, msf;
-                int audio;
-
-                if (!Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused)) {
-                    control[1] = 0x10; control[2] = 0; control[3] = 0;
-                    memset(control + 4, 0, 8);
-                    break;
-                }
-                Game_CdTrackInfo(playing_track, &at, &audio);
-                control[1] = 0x10;
-                control[2] = (uint8_t)playing_track;
-                control[3] = 1;
-                msf = cd_msf(playing_frame - at - 150);
-                control[4] = (uint8_t)(msf >> 16); control[5] = (uint8_t)(msf >> 8); control[6] = (uint8_t)msf; control[7] = 0;
-                msf = cd_msf(playing_frame);
-                control[8] = (uint8_t)(msf >> 16); control[9] = (uint8_t)(msf >> 8); control[10] = (uint8_t)msf; control[11] = 0;
-                break;
-            }
-            case 0x0f: {
-                /* audio status: bit 0 = paused; start and end of the last play */
-                int playing_track, playing_paused;
-                int32_t playing_frame;
-                uint32_t playing_left;
-                const int active = Game_MusicStatus(&playing_track, &playing_frame, &playing_left, &playing_paused);
-
-                *(uint16_t *)(control + 1) = (active && playing_paused) ? 1u : 0u;
-                *(uint32_t *)(control + 3) = active ? cd_msf(playing_frame) : 0;
-                *(uint32_t *)(control + 7) = active ? cd_msf(playing_frame + (int32_t)playing_left) : 0;
-                break;
-            }
-            default: break;
-        }
-    }
-}
-
 static void handle_dpmi_interrupt(interrupt_frame *frame)
 {
     switch ((uint16_t)frame->eax) {
@@ -760,22 +641,11 @@ static void handle_dpmi_interrupt(interrupt_frame *frame)
             return;
         case 0x0300: {
             /* Simulate a real-mode interrupt: BL = vector, ES:EDI = the 50-byte
-             * register structure (edi, esi, ebp, -, ebx, edx, ecx, eax, flags).
-             * Only the MSCDEX installation checks (INT 2Fh AH=15h) are
-             * answered; they tell the game a CD-ROM drive is there. */
+             * register structure (edi, esi, ebp, -, ebx, edx, ecx, eax, flags,
+             * es).  MSCDEX (INT 2Fh AH=15h) tells the game a CD-ROM drive is
+             * there, and VBE (INT 10h) its modes. */
             uint32_t *regs = (uint32_t *)guest_ptr(frame->edi);
-            if ((frame->ebx & 0xffu) == 0x2fu && ((regs[7] >> 8) & 0xffu) == 0x15u) {
-                const uint32_t function = regs[7] & 0xffffu;
-                if (trace_int_enabled())
-                    fprintf(stderr, "  mscdex %04x ebx=%08x ecx=%08x edx=%08x es=%04x\n", function, regs[4], regs[6], regs[5], (unsigned)(((uint16_t *)regs)[0x22 / 2]));
-                regs[8] &= ~1u;
-                switch (function) {
-                    case 0x1510: mscdex_request(regs); break;
-                    case 0x1500: regs[4] = 1; regs[6] = 3; break;           /* one drive, D: */
-                    case 0x150b: regs[7] = 0xadadu; regs[4] = 0xadadu; break; /* drive is a CD-ROM */
-                    case 0x150c: regs[4] = 0x020au; break;                    /* MSCDEX 2.10 */
-                    default: regs[8] |= 1u; break;
-                }
+            if ((frame->ebx & 0xffu) == 0x2fu && Game_DosCdCall((Game_DosRegs *)regs, ((uint16_t *)regs)[0x22 / 2])) {
                 set_carry(frame, 0);
                 return;
             }
@@ -949,35 +819,6 @@ extern uint8_t stack_start;
 static uint8_t *ign_obj2_data_base = NULL;
 static uint8_t ign_idt[2048];
 uint32_t ign_idt_base;
-
-/* One clock behind both the BIOS tick count (INT 1Ah) and PIT channel 0: the
- * PIT frequency, counted from local midnight. The game combines the two (the
- * BIOS ticks plus the fraction the counter has reached), so the tick has to
- * advance exactly when the 16-bit counter wraps. */
-static uint64_t pit_clock_now(void)
-{
-    /* SDL's counter rather than clock_gettime: on Windows that call comes from
-     * libwinpthread, and an older copy of that DLL lacks clock_gettime64. */
-    static uint64_t base;
-    static int have_base;
-    const uint64_t counter = SDL_GetPerformanceCounter();
-    const uint64_t frequency = SDL_GetPerformanceFrequency();
-    const uint64_t elapsed = (counter / frequency) * 1193182ull + (counter % frequency) * 1193182ull / frequency;
-
-    if (!have_base) {
-        const time_t now = time(NULL);
-        struct tm local;
-
-#ifdef _WIN32
-        localtime_s(&local, &now);
-#else
-        localtime_r(&now, &local);
-#endif
-        base = ((uint64_t)local.tm_hour * 3600u + (uint64_t)local.tm_min * 60u + (uint64_t)local.tm_sec) * 1193182ull - elapsed;
-        have_base = 1;
-    }
-    return base + elapsed;
-}
 
 /* The animation player's frame decoder. The original keeps it as machine code
  * in its data object, which the recompiler does not translate, so the 255-opcode
@@ -1191,7 +1032,7 @@ static void dispatch_interrupt(const uint8_t IntNum, void *regs)
         case 0x1a:
             if (frame_ah(frame) == 0) {
                 /* BIOS clock: ticks since midnight at 18.2065 Hz (1193182 / 65536) */
-                const uint64_t ticks = pit_clock_now() >> 16;
+                const uint32_t ticks = Game_DosPitBiosTicks();
 
                 frame->ecx = (uint32_t)(ticks >> 16) & 0xffffu;
                 frame->edx = (uint32_t)ticks & 0xffffu;
@@ -1243,18 +1084,6 @@ void CCALL X86_InterruptProcedure(const uint8_t IntNum, void *regs)
     if (trace_int_enabled()) trace_int_out(frame);
 }
 
-/* PIT channel 0: a free-running 16-bit down counter at 1193182 Hz taken from
- * the host clock. A counter-latch command on port 0x43 freezes it, and port
- * 0x40 then yields the low and the high byte in turn (the game's timing code
- * waits for the counter to change). */
-static uint16_t pit_latched;
-static int pit_read_hi;
-
-static uint16_t pit_counter_now(void)
-{
-    return (uint16_t)(0xffffu - (uint16_t)pit_clock_now());
-}
-
 /* llasm hardware procedure stubs — TODO until the real runtime is in place. */
 uint32_t CCALL X86_InPortProcedure(uint16_t port, uint32_t size)
 {
@@ -1262,19 +1091,9 @@ uint32_t CCALL X86_InPortProcedure(uint16_t port, uint32_t size)
 
     (void)size;
     if (IGN_SbInPort(port, &sb_value)) return sb_value;
-    if (port == 0x40) {
-        if (!pit_read_hi) {
-            if (pit_latched == 0) pit_latched = pit_counter_now();
-            pit_read_hi = 1;
-            return pit_latched & 0xffu;
-        }
-        pit_read_hi = 0;
-        {
-            uint32_t hi = (pit_latched >> 8) & 0xffu;
-            pit_latched = 0;
-            return hi;
-        }
-    }
+    /* PIT channel 0: the game's timing code latches the counter and waits
+     * for it to change */
+    if (port == 0x40) return Game_DosPitIn(port);
     if (port == 0x60 || port == 0x64) return Game_DosKbdPort(port);
     if (port == 0x3c7) return dac_state;
     if (port == 0x3c8) return dac_write_index;
@@ -1329,12 +1148,7 @@ void CCALL X86_OutPortProcedure(uint16_t port, uint32_t size, uint32_t value)
         }
         return;
     }
-    if (port == 0x43 && (value & 0xc0u) == 0 && (value & 0x30u) == 0) {
-        /* counter latch, channel 0 */
-        pit_latched = pit_counter_now();
-        if (pit_latched == 0) pit_latched = 1;
-        pit_read_hi = 0;
-    }
+    if (port == 0x40 || port == 0x43) Game_DosPitOut(port, (uint8_t)value);
 }
 uint32_t CCALL X86_ReadFsDword(uint32_t addr)
 {
@@ -1468,6 +1282,7 @@ int IGN_RuntimeInit(void)
     ign_environ = GAME_PTR_TO_GUEST32(environ_array);
 
     Game_DosKbdInit();
+    Game_DosPitInit();
 
     psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
     memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
@@ -1534,11 +1349,6 @@ void IGN_RequestPresent(void)
     event.user.data1 = NULL;
     event.user.data2 = NULL;
     SDL_PushEvent(&event);
-}
-
-void IGN_ProgramPit(uint32_t divisor)
-{
-    (void)divisor;
 }
 
 int IGN_CallGuestTimerCallback(uint32_t target, uint32_t user)

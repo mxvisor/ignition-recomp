@@ -32,12 +32,10 @@
 #include "Game_defs.h"     /* CCALL */
 #include "Game_vfs.h"      /* the DOS file layer this runtime shares with Game_vfs.c */
 
-/* The DOS/DPMI/DOS4GW, VGA, PIT, keyboard and guest-interrupt runtime.
- *
- * SKELETON: only the write-root and DOS file-handle layer is written; the
- * guest services (DPMI, mode 13h, the fake IDT behind `sidt`, the self-
- * modifying-code shadows of IGN-runtime.c, the AIL PIT timer) still return TODO values.  The interface below is what
- * the rest of the port (main.c, Game_vfs.c, IGN-sound.c) is written against. */
+/* The DOS/DPMI/DOS4GW, VGA and guest-interrupt runtime; the files, the
+ * keyboard, MSCDEX and the PIT are SR-SDK's runtime/dos.  AIL's timer
+ * callbacks do not run yet (IGN_CallGuestTimerCallback).  The interface below
+ * is what the rest of the port (main.c, IGN-sound.c) is written against. */
 
 #ifdef __cplusplus
 extern "C" {
@@ -50,9 +48,6 @@ int IGN_RuntimeInit(void);
 void IGN_RuntimeDeinit(void);
 void IGN_RuntimeSetMainArgs(int argc, char *argv[]);
 void IGN_RequestPresent(void);
-/* Reprogram channel 0 as a guest `out 43h/40h` sequence would (IGN-sound.c's
- * AIL timers). */
-void IGN_ProgramPit(uint32_t divisor);
 /* Call a guest timer callback as AIL's ISR does; 0 if it could not run now
  * (guest IF clear, or inside another guest ISR). */
 int IGN_CallGuestTimerCallback(uint32_t target, uint32_t user);

@@ -287,3 +287,10 @@ loc_469385,0x01,0x00 ; jne    0x4693a3
 
 ; 0x4693A3 needs FL_CARRY across a region boundary
 loc_469393,0x01,0x00 ; jne    0x4693a3
+
+
+; the CRT's argument loader (0x4624A5, called by sin, cos, tan, sqrt, ...) hands its caller
+; the zero flag: ZF=0 for a finite argument, ZF=1 for an infinity or a NaN, and the caller's
+; "je" takes the special path on it. The cmp and the test have to leave it in the flags.
+loc_4624B2,0x08,0x00 ; jz     0x4624b7 (after cmp eax,0x7ff00000)
+loc_4624E4,0x08,0x00 ; mov    eax,[edx+0x4] (after test eax,0x0)

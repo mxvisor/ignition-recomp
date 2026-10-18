@@ -136,29 +136,6 @@ void CCALL ign_cdp_decode(_cpu *cpu)
     memcpy(record + 0x14, &counter, 2);
 }
 
-/* --------------------------------------------------------------- registry */
-
-/* Ignition reads its configuration from files in the game directory, not from
- * the registry, and its imports include no registry function at all: every key
- * is simply absent. */
-uint32_t CCALL RegOpenKeyExA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4;
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-
-uint32_t CCALL RegQueryValueExA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-
-uint32_t CCALL RegCloseKey_c(uint32_t a0)
-{
-    (void)a0;
-    return 0;
-}
-
 /* Ignition does not spawn helper programs; ERROR_FILE_NOT_FOUND is what
  * Windows returns for a command it cannot start. */
 uint32_t CCALL WinExec_c(uint32_t a0, uint32_t a1)
@@ -180,17 +157,6 @@ uint32_t CCALL midiStreamOpen_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t 
 #ifdef __cplusplus
 }
 #endif
-
-/* DirectX stubs (minimal) */
-#ifdef __cplusplus
-extern "C"
-#endif
-uint32_t Winapi_DirectDrawEnumerate(uint32_t callback, uint32_t context);  /* WinApi-ddraw.c */
-
-uint32_t CCALL DirectDrawEnumerateA_c(uint32_t a0, uint32_t a1)
-{
-    return Winapi_DirectDrawEnumerate(a0, a1);
-}
 
 uint32_t CCALL GetWindowLongA_c(uint32_t a0, uint32_t a1)
 {

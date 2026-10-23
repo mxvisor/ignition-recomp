@@ -47,10 +47,8 @@
 #include "IGN-runtime.h"
 #define GAME_FLIP_HOOK() IGN_SyncVideo()
 
-/* the Sound Blaster's ports (IGN-sb.c), before the shared ones (Game_dosrt.c) */
-#include "IGN-sb.h"
-#define GAME_DOS_PORT_IN(port, value) IGN_SbInPort(port, value)
-#define GAME_DOS_PORT_OUT(port, value) IGN_SbOutPort(port, value)
+/* the Sound Blaster 2.0 of Game_dossb.c, at its defaults (A220 I5 D1) */
+#define GAME_DOS_SOUNDBLASTER
 
 /* the DOS frame of the port (Game_dosmain.c) */
 #define GAME_LOG_FILE "ignition.log"
@@ -59,6 +57,7 @@
 
 /* the DOS runtime (Game_dosint.c, Game_dosrt.c) */
 #define GAME_DOS_INTERRUPT(number, regs) IGN_DosInterrupt(number, regs)
+#define GAME_DOS_REALMODE_INTERRUPT(vector, regs, es) IGN_DosRealModeInterrupt(vector, regs, es)
 #define GAME_DOS_VIDEO_WINDOW(address, size) IGN_DosVideoWindow(address, size)
 
 /* the port starts at the game's C main (the alias main_), not at the Watcom

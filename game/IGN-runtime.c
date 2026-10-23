@@ -47,7 +47,7 @@
 #include "display.h"
 #include "Game_cdrom.h"
 #include "Game_music.h"
-#include "IGN-sb.h"
+#include "Game_dossb.h"
 #include "Game_sound.h"
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
@@ -383,65 +383,6 @@ static int dpmi_call(Game_DosRegs *regs)
         Game_DosSetCarry(regs, 0);
         return 1;
     }
-    case 0x0300: {
-        /* Simulate a real-mode interrupt: BL = vector, ES:EDI = the 50-byte
-         * register structure (edi, esi, ebp, -, ebx, edx, ecx, eax, flags,
-         * es).  MSCDEX (INT 2Fh AH=15h) tells the game a CD-ROM drive is
-         * there, and VBE (INT 10h) its modes. */
-        uint32_t *rm = (uint32_t *)Game_DosGuestPointer(regs->edi);
-        if ((regs->ebx & 0xffu) == 0x2fu && Game_DosCdCall((Game_DosRegs *)rm, ((uint16_t *)rm)[0x22 / 2])) {
-            Game_DosSetCarry(regs, 0);
-            return 1;
-        }
-        if ((regs->ebx & 0xffu) == 0x10u && rm[7] == 0x4f00u) {
-            /* VBE controller information: a 2.0 block with only the
-             * standard VGA mode 13h in the mode list. */
-            const uint32_t es = ((uint16_t *)rm)[0x22 / 2];
-            uint8_t *block = Game_DosMemPtr((es << 4) + (rm[0] & 0xffffu), 1);
-            if (block != NULL) {
-                const uint32_t list = (es << 4) + (rm[0] & 0xffffu) + 0x40u;
-                memset(block, 0, 0x100);
-                memcpy(block, "VESA", 4);
-                block[4] = 0x00; block[5] = 0x02;
-                *(uint32_t *)(block + 0x0e) = ((list >> 4) << 16) | (list & 0xfu);
-                block[0x12] = 0x10;                       /* 1 MB, in 64 KB units */
-                ((uint16_t *)(block + 0x40))[0] = 0x13;
-                ((uint16_t *)(block + 0x40))[1] = 0xffff;
-                rm[7] = 0x004fu;
-                Game_DosSetCarry(regs, 0);
-                return 1;
-            }
-        }
-        if ((regs->ebx & 0xffu) == 0x10u && rm[7] == 0x4f01u) {
-            /* VBE mode information, banked 8-bit packed-pixel modes only. */
-            const uint32_t es = ((uint16_t *)rm)[0x22 / 2];
-            uint8_t *block = Game_DosMemPtr((es << 4) + (rm[0] & 0xffffu), 1);
-            uint16_t width, height;
-            if (block != NULL && vbe_find_mode((uint16_t)(rm[6] & 0x1ffu), &width, &height) != NULL) {
-                memset(block, 0, 0x100);
-                *(uint16_t *)(block + 0x00) = 0x001b;     /* supported, colour, graphics, no VGA-compatible bit */
-                block[2] = 7;                             /* window A: relocatable, readable, writable */
-                *(uint16_t *)(block + 0x04) = 64;         /* granularity, KB */
-                *(uint16_t *)(block + 0x06) = 64;         /* window size, KB */
-                *(uint16_t *)(block + 0x08) = 0xa000;
-                *(uint16_t *)(block + 0x10) = width;
-                *(uint16_t *)(block + 0x12) = width;
-                *(uint16_t *)(block + 0x14) = height;
-                block[0x16] = 8; block[0x17] = 16; block[0x18] = 1; block[0x19] = 8;
-                block[0x1a] = 1; block[0x1b] = 4;
-                rm[7] = 0x004fu;
-            } else {
-                rm[7] = 0x014fu;
-            }
-            Game_DosSetCarry(regs, 0);
-            return 1;
-        }
-        if (trace_int())
-            fprintf(stderr, "  rm int %02x eax=%08x ebx=%08x ecx=%08x edx=%08x es=%04x\n", (unsigned)(regs->ebx & 0xffu), rm[7], rm[4], rm[6], rm[5], (unsigned)(((uint16_t *)rm)[0x22 / 2]));
-        Game_DosSetAX(regs, 0x8001);
-        Game_DosSetCarry(regs, 1);
-        return 1;
-    }
     case 0x0500: {
         /* Free memory information, 48 bytes at ES:EDI.  The largest free
          * block in bytes, then page counts; -1 where there is nothing to
@@ -598,6 +539,52 @@ void SR_CheckTimer(void)
     }
 }
 
+/* DPMI 0300h for INT 10h: VBE, which the extender asks for through the real
+ * mode.  The rest of the real-mode interrupts (MSCDEX, INT 21h...) is
+ * Game_dosint.c's. */
+int IGN_DosRealModeInterrupt(uint8_t vector, Game_DosRegs *regs, uint16_t es)
+{
+    uint8_t *block;
+
+    if (vector != 0x10 || (Game_DosAX(regs) != 0x4f00 && Game_DosAX(regs) != 0x4f01)) return 0;
+    block = Game_DosMemPtr(((uint32_t)es << 4) + (regs->edi & 0xffffu), 1);
+    if (block == NULL) return 0;
+    if (Game_DosAX(regs) == 0x4f00) {
+        /* VBE controller information: a 2.0 block with only the standard VGA
+         * mode 13h in the mode list. */
+        const uint32_t list = ((uint32_t)es << 4) + (regs->edi & 0xffffu) + 0x40u;
+        memset(block, 0, 0x100);
+        memcpy(block, "VESA", 4);
+        block[4] = 0x00; block[5] = 0x02;
+        *(uint32_t *)(block + 0x0e) = ((list >> 4) << 16) | (list & 0xfu);
+        block[0x12] = 0x10;                       /* 1 MB, in 64 KB units */
+        ((uint16_t *)(block + 0x40))[0] = 0x13;
+        ((uint16_t *)(block + 0x40))[1] = 0xffff;
+        regs->eax = 0x004fu;
+    } else {
+        /* VBE mode information, banked 8-bit packed-pixel modes only. */
+        uint16_t width, height;
+        if (vbe_find_mode((uint16_t)(regs->ecx & 0x1ffu), &width, &height) != NULL) {
+            memset(block, 0, 0x100);
+            *(uint16_t *)(block + 0x00) = 0x001b;     /* supported, colour, graphics, no VGA-compatible bit */
+            block[2] = 7;                             /* window A: relocatable, readable, writable */
+            *(uint16_t *)(block + 0x04) = 64;         /* granularity, KB */
+            *(uint16_t *)(block + 0x06) = 64;         /* window size, KB */
+            *(uint16_t *)(block + 0x08) = 0xa000;
+            *(uint16_t *)(block + 0x10) = width;
+            *(uint16_t *)(block + 0x12) = width;
+            *(uint16_t *)(block + 0x14) = height;
+            block[0x16] = 8; block[0x17] = 16; block[0x18] = 1; block[0x19] = 8;
+            block[0x1a] = 1; block[0x1b] = 4;
+            regs->eax = 0x004fu;
+        } else {
+            regs->eax = 0x014fu;
+        }
+    }
+    Game_DosSetCarry(regs, 0);
+    return 1;
+}
+
 /* This game's services (GAME_DOS_INTERRUPT), before Game_dosint.c's. */
 int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs)
 {
@@ -723,7 +710,7 @@ int IGN_RuntimeInit(void)
     memcpy(Game_DosMemBase() + 0x2c, &env_segment, sizeof(env_segment));
     /* DOS environment block: the card the game's sound driver looks for in
      * BLASTER, then the terminating NUL. */
-    memcpy(Game_DosMemBase() + IGN_ENV_OFFSET, IGN_SB_BLASTER, sizeof(IGN_SB_BLASTER));
+    memcpy(Game_DosMemBase() + IGN_ENV_OFFSET, Game_DosBlaster(), strlen(Game_DosBlaster()) + 1);
     /* DOS command tail at PSP:80h (filled from main args when available). */
     psp_write_command_tail();
 
@@ -744,7 +731,6 @@ void IGN_RuntimeDeinit(void)
 {
     Game_MusicDeinit();
     Game_CdDeinit();
-    IGN_SbShutdown();
     Game_DosRuntimeDeinit();
 }
 

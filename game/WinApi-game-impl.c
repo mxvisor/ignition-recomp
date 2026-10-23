@@ -24,8 +24,8 @@
 
 /* Real behaviour for the Win32 imports Ignition needs beyond what the
  * inherited Win32 runtime (WinApi-kernel32.c, WinApi-user32.c, WinApi-gdi32.c,
- * ...) and the DirectX helpers provide.  The generated WinApi-game.c holds weak
- * stubs for every import; every strong definition here overrides its stub.
+ * ...) and the DirectX helpers provide.  A definition here takes the place of the
+ * SDK's stub of the same import (WinApi-stubs.c: it only returns 0).
  * Functions are added as runtime testing demands.
  *
  * Guest pointers: the recompiled code stores 32-bit addresses (host value
@@ -157,19 +157,6 @@ uint32_t CCALL midiStreamOpen_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t 
 #ifdef __cplusplus
 }
 #endif
-
-uint32_t CCALL GetWindowLongA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 0;
-}
-
-uint32_t CCALL SetWindowLongA_c(uint32_t a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return 0;
-}
-
 uint32_t CCALL GetClientRect_c(uint32_t a0, uint32_t a1)
 {
     /* Ignition's window is 640x480 (the "640X480" display mode; "320X200" is
@@ -197,12 +184,6 @@ uint32_t CCALL GetWindowRect_c(uint32_t a0, uint32_t a1)
     return 1;
 }
 
-uint32_t CCALL SendMessageA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
-}
-
 uint32_t CCALL SetForegroundWindow_c(uint32_t a0)
 {
     (void)a0;
@@ -223,13 +204,6 @@ static uint64_t ign_now_us(void)
     if (base == 0) base = now;
     return now - base + 1000000ULL;
 }
-
-uint32_t CCALL SystemParametersInfoA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
-}
-
 uint32_t CCALL SetWindowTextA_c(uint32_t a0, uint32_t a1)
 {
     (void)a0; (void)a1;
@@ -300,12 +274,6 @@ uint32_t CCALL KillTimer_c(uint32_t a0, uint32_t a1)
     return 1;
 }
 
-uint32_t CCALL BeginPaint_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 0;
-}
-
 uint32_t CCALL EndPaint_c(uint32_t a0, uint32_t a1)
 {
     (void)a0; (void)a1;
@@ -334,12 +302,6 @@ uint32_t CCALL CompareStringW_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t 
 {
     (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
     return 2;
-}
-
-uint32_t CCALL RaiseException_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
 }
 
 uint32_t CCALL GetFileInformationByHandle_c(uint32_t a0, uint32_t a1)

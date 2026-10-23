@@ -30,6 +30,9 @@
 /* argv[0] of the guest's main: the original's file name */
 #define GAME_MAIN_FILENAME "IGN_WIN.EXE"
 
+#define GAME_CONFIG_FILENAME "IGNITION.cfg"
+#define GAME_LOG_FILE "ignition.log"
+
 /* the game's name in the port's messages */
 #define GAME_NAME "Ignition"
 /* the port's environment variables: GAME_ENV("DATA_DIR") is $IGN_DATA_DIR */

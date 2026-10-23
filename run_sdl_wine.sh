@@ -10,6 +10,5 @@ ENVP=IGN
 DATA_DEFAULT="$GAME_REPO/../iso/iso_unpacked"
 DATA_MARKER=MAINDOS.EXE
 CD_DEFAULT="$GAME_REPO/../iso/CD/IGNITION.cue"
-WINE_NAME=ignition-wine
 
 run_wine "$@"

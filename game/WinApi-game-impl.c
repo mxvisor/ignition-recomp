@@ -136,24 +136,6 @@ void CCALL ign_cdp_decode(_cpu *cpu)
     memcpy(record + 0x14, &counter, 2);
 }
 
-/* Ignition does not spawn helper programs; ERROR_FILE_NOT_FOUND is what
- * Windows returns for a command it cannot start. */
-uint32_t CCALL WinExec_c(uint32_t a0, uint32_t a1)
-{
-    (void)a1;
-    fprintf(stderr, "WinExec: not started: %s\n", (a0 != 0) ? (const char *)GUEST_MEM(a0) : "");
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-
-/* Ignition's audio is CD tracks through MCI plus wave sound effects; it opens
- * no MIDI stream.  Fail the way a machine with no MIDI device would. */
-uint32_t CCALL midiStreamOpen_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    if (a0 != 0) *(uint32_t *)GUEST_MEM(a0) = 0;
-    return 6; /* MMSYSERR_NODRIVER */
-}
-
 #ifdef __cplusplus
 }
 #endif
@@ -184,12 +166,6 @@ uint32_t CCALL GetWindowRect_c(uint32_t a0, uint32_t a1)
     return 1;
 }
 
-uint32_t CCALL SetForegroundWindow_c(uint32_t a0)
-{
-    (void)a0;
-    return 1;
-}
-
 /* Microseconds since the first call, plus one second.  The game keeps absolute times in
  * its own state and treats the gap to a zero-initialised "last time" as time passed, so
  * a clock that starts at the machine's uptime makes its first frame days long. */
@@ -204,12 +180,6 @@ static uint64_t ign_now_us(void)
     if (base == 0) base = now;
     return now - base + 1000000ULL;
 }
-uint32_t CCALL SetWindowTextA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
 /* Events.  The program is single-threaded, so an event is a flag: nothing else can set it
  * while it waits, and the only caller that blocks is bounded by its timeout. */
 uint32_t CCALL CreateEventA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
@@ -262,54 +232,3 @@ uint32_t CCALL WaitForSingleObject_c(uint32_t a0, uint32_t a1)
     return 0; /* WAIT_OBJECT_0 */
 }
 
-uint32_t CCALL SetTimer_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 1;
-}
-
-uint32_t CCALL KillTimer_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-uint32_t CCALL EndPaint_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-uint32_t CCALL FillRect_c(uint32_t a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return 1;
-}
-
-uint32_t CCALL SetEnvironmentVariableA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-uint32_t CCALL CompareStringA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return 2; /* CSTR_EQUAL */
-}
-
-uint32_t CCALL CompareStringW_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return 2;
-}
-
-uint32_t CCALL GetFileInformationByHandle_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0;
-    if (a1 != 0)
-    {
-        memset(GUEST_MEM(a1), 0, 52); /* BY_HANDLE_FILE_INFORMATION size approx */
-    }
-    return 1;
-}

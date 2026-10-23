@@ -9,6 +9,5 @@ ENVP=IGN
 DATA_DEFAULT="$GAME_REPO/../iso/iso_unpacked"
 CD_DEFAULT="$GAME_REPO/../iso/iso_unpacked"      # D: = the unpacked disc
 WIN_EXE=IGN_WIN.EXE
-WINE_NAME=ignition-wine
 
 run_orig_wine "$@"

@@ -45,7 +45,7 @@ uint32_t CCALL SystemParametersInfoA_c(uint32_t a0, uint32_t a1, uint32_t a2, ui
 uint32_t CCALL TerminateProcess_c(uint32_t a0, uint32_t a1);
 uint32_t CCALL joyGetDevCapsA_c(uint32_t a0, uint32_t a1, uint32_t a2);
 uint32_t CCALL joyGetPosEx_c(uint32_t a0, uint32_t a1);
-void * CCALL mciSendStringA_c(void *a0, void *a1, uint32_t a2, void *a3);
+uint32_t CCALL mciSendStringA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);
 uint32_t CCALL timeBeginPeriod_c(uint32_t a0);
 uint32_t CCALL timeEndPeriod_c(uint32_t a0);
 uint32_t CCALL timeKillEvent_c(uint32_t a0);

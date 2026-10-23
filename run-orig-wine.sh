@@ -9,6 +9,5 @@ ENVP=IGN
 DATA_DEFAULT="$GAME_REPO/build/disc"   # make disc: the image with game/portable.cfg patch= over it
 CD_DEFAULT="$GAME_REPO/../iso/CD/IGNITION.cue"
 WIN_EXE=ign_3dfx.exe
-WINE_NAME=ignition-wine
 
 run_orig_wine "$@"

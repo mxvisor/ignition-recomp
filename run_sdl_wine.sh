@@ -7,8 +7,6 @@ source "$GAME_REPO/SR-SDK/tools/run_common.sh"
 
 PROG=ignition
 ENVP=IGN
-DATA_DEFAULT="$GAME_REPO/build/disc"   # make disc: the image with game/portable.cfg patch= over it
 DATA_MARKER=MENUBKG.DAT
-CD_DEFAULT="$GAME_REPO/../iso/CD/IGNITION.cue"
 
 run_wine "$@"

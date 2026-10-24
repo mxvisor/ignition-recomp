@@ -34,10 +34,10 @@
 #define GAME_NAME "Ignition"
 /* the port's environment variables: GAME_ENV("CD_IMAGE") is $IGN_CD_IMAGE */
 #define GAME_ENV(name) "IGN_" name
-/* the directory on the game's CD that tells a copy of the disc from an
- * installed game (Game_cdrom.c) */
+/* a directory the game reads from the CD: the game directory holding it is
+ * also the disc (a portable copy; Game_cdrom.c) */
 #define GAME_CD_MARKER "BALTAZAR"
-/* the game directory (Game_gamedir.c): a copy of the disc */
+/* the game directory (Game_gamedir.c) */
 #define GAME_DATA_MARKERS "MENUBKG.DAT", "IGN_DOS.BAT"
 /* The game runs from the disc: a path without a drive is looked up on the CD
  * first (Game_gamedir.c), then in the game directory. */

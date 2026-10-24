@@ -73,8 +73,8 @@ one of:
 1) an image of the CD: a cue sheet and its image file, as DOSBox's IMGMOUNT
    takes it, in the directory CD in the game's directory; the environment
    variable IGN_CD_IMAGE (the cue sheet) takes it from elsewhere
-2) with no image, the game's directory itself, when it is a copy of the CD's
-   files (the disc root and the installed directory have the same shape)
+2) with no image, the game's directory itself (it holds BALTAZAR, as the
+   installed game does), with the music in AUDIO (see "Music")
 
 
 Music

@@ -31,7 +31,7 @@ Simple instructions:
 2) copy the files from this archive into the game's directory
 3) put an image of the CD into the directory CD in the game's directory
    (see "The CD")
-4) run the game using Ignition.cmd or ignition.exe
+4) run the game: ignition.exe in the game's directory
 
 Example (Detailed instructions):
 1) install Ignition on your PC
@@ -47,8 +47,8 @@ Example (Detailed instructions):
     - create directory C:\Games\IGNITION\CD
     - copy an image of the CD (e.g. IGNITION.cue and IGNITION.img) into it
 
-4) run the game using Ignition.cmd or ignition.exe
-    - run Ignition.cmd in the game's directory: C:\Games\IGNITION\Ignition.cmd
+4) run the game: ignition.exe in the game's directory
+    - run C:\Games\IGNITION\ignition.exe
 
 
 Without installing
@@ -61,7 +61,7 @@ The game also runs from a copy of the CD's files, without the DOS installer:
    flac, wav or mp3), and a cue sheet listing them into the directory AUDIO
    in it (see "Music")
 3) copy the files from this archive into that directory
-4) run the game using Ignition.cmd
+4) run the game: ignition.exe in the game's directory
 
 
 The CD
@@ -109,9 +109,9 @@ Configuration
 -------------
 
 The port has no configuration file of its own.  The environment variables
-(they can be set in Ignition.cmd, e.g. set IGN_NOMUSIC=1) are:
+(e.g. set IGN_NOMUSIC=1) are:
 IGN_CD_IMAGE    the CD's cue sheet (see "The CD")
-IGN_DATA_DIR    the game's directory, when the game is not started from it
+IGN_DATA_DIR    the game's directory, when it is not the program's own
 IGN_WRITE_ROOT  where the files the game writes go (see "Saved games")
 IGN_NOSOUND=1   no digital sound
 IGN_NOMUSIC=1   no music

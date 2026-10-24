@@ -32,10 +32,13 @@ Put files from this archive into the installed game's directory
 The CD
 ------
 
-The game reads its CD as drive D:. The CD is an image of it: a cue sheet and
-its image file (IGNITION.cue and its image), in the directory CD in the game's
-directory; the environment variable IGN_CD_IMAGE (the cue sheet) takes it
-from elsewhere.
+The game reads its CD as drive D: for the music. The CD is one of:
+1) an image of it: a cue sheet and its image file (IGNITION.cue and its
+   image), in the directory CD in the game's directory; the environment
+   variable IGN_CD_IMAGE (the cue sheet) takes it from elsewhere
+2) with no image, the game's directory itself (it holds BALTAZAR, as the
+   installed game does), with the audio tracks as files of their own and a
+   cue sheet listing them in the directory AUDIO in it
 
 
 Saved games

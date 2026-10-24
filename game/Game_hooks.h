@@ -38,11 +38,12 @@
 /* the port's environment variables: GAME_ENV("DATA_DIR") is $IGN_DATA_DIR */
 #define GAME_ENV(name) "IGN_" name
 
-/* a directory on the CD that tells a copy of the disc from an installed game */
-#define GAME_CD_MARKER "FLIC"
+/* a directory the game reads from the CD: the game directory holding it is
+ * also the disc (a portable copy) */
+#define GAME_CD_MARKER "BALTAZAR"
 
 /* files that tell the game directory */
-#define GAME_DATA_MARKERS "MENUBKG.DAT", "IGN_DOS.BAT"
+#define GAME_DATA_MARKERS "MENUBKG.DAT"
 
 /* Game_eventloop.c: while DirectDraw is active the game reads keys and the
  * mouse by itself */

@@ -51,7 +51,6 @@
 #define GAME_DOS_SOUNDBLASTER
 
 /* the DOS frame of the port (Game_dosmain.c) */
-#define GAME_LOG_FILE "ignition.log"
 #define GAME_RUNTIME_INIT() IGN_RuntimeInit()
 #define GAME_RUNTIME_DEINIT() IGN_RuntimeDeinit()
 

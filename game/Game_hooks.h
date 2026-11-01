@@ -43,4 +43,7 @@
 /* files that tell the game directory */
 #define GAME_DATA_MARKERS "MENUBKG.DAT"
 
+/* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
+#define GAME_WINAPI_TOUCH_GAMEPAD 1
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

@@ -49,4 +49,7 @@ int winapi_is_dd_active(void);
 #define GAME_KEYBOARD_BLOCKED() winapi_is_dd_active()
 #define GAME_MOUSE_BLOCKED() winapi_is_dd_active()
 
+/* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
+#define GAME_WINAPI_TOUCH_GAMEPAD 1
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

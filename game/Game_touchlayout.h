@@ -48,7 +48,7 @@ static void gp_layout(int W, int H)
     gp_place(2, x, y + S + gap, S, S);
     gp_place(3, x + 2 * (S + gap), y + S + gap, S, S);
 
-    /* the race's buttons at the bottom right, Enter above them */
+    /* the race's buttons at the bottom right */
     x = W - m - (2 * S + gap);
     y = H - m - S;
     gp_place(4, x + S + gap, y, S, S);
@@ -56,9 +56,9 @@ static void gp_layout(int W, int H)
     y -= gap + S;
     gp_place(6, x + S + gap, y, S, S);
     gp_place(7, x, y, S, S);
-    gp_place(8, x, y - gap - S, 2 * S + gap, S);
 
-    /* the top corners, away from the thumbs: Esc, the answers */
+    /* the top corners, away from the thumbs: Enter and Esc, the answers */
+    gp_place(8, W - m - 2 * S - gap, m, S, small);
     gp_place(9, W - m - S, m, S, small);
     gp_place(10, m, m, S, small);
     gp_place(11, m + S + gap, m, S, small);

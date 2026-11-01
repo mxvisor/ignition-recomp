@@ -46,4 +46,7 @@
 /* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
 #define GAME_WINAPI_TOUCH_GAMEPAD 1
 
+/* the mix stays 300 ms ahead of the play cursor, a constant of the engine */
+#define GAME_DSOUND_CURSOR_BEHIND_MS 200
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

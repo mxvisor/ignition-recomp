@@ -139,33 +139,6 @@ void CCALL ign_cdp_decode(_cpu *cpu)
 #ifdef __cplusplus
 }
 #endif
-uint32_t CCALL GetClientRect_c(uint32_t a0, uint32_t a1)
-{
-    /* Ignition's window is 640x480 (the "640X480" display mode; "320X200" is
-     * the other one it offers).  A RECT is four LONGs: left, top, right,
-     * bottom. */
-    (void)a0;
-    if (a1 != 0)
-    {
-        uint32_t *r = (uint32_t*)GUEST_MEM(a1);
-        r[0] = r[1] = 0;
-        r[2] = 640; r[3] = 480;
-    }
-    return 1;
-}
-
-uint32_t CCALL GetWindowRect_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0;
-    if (a1 != 0)
-    {
-        uint32_t *r = (uint32_t*)GUEST_MEM(a1);
-        r[0] = r[1] = 0;
-        r[2] = 640; r[3] = 480;
-    }
-    return 1;
-}
-
 /* Microseconds since the first call, plus one second.  The game keeps absolute times in
  * its own state and treats the gap to a zero-initialised "last time" as time passed, so
  * a clock that starts at the machine's uptime makes its first frame days long. */

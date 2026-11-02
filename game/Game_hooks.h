@@ -55,4 +55,8 @@ int winapi_is_dd_active(void);
 /* the mix stays 300 ms ahead of the play cursor, a constant of the engine */
 #define GAME_DSOUND_CURSOR_BEHIND_MS 200
 
+/* the display mode the game asks for: its window's rectangle for GetClientRect and GetWindowRect */
+#define GAME_WINDOW_WIDTH 640
+#define GAME_WINDOW_HEIGHT 480
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

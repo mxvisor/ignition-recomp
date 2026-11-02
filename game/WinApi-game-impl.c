@@ -24,9 +24,9 @@
 
 /* Real behaviour for the Win32 imports Ignition needs beyond what the
  * inherited Win32 runtime (WinApi-kernel32.c, WinApi-user32.c, WinApi-gdi32.c,
- * ...) and the DirectX helpers provide.  The generated WinApi-game.c holds weak
- * stubs for every import; every strong definition here overrides its stub.
- * Functions are added as runtime testing demands.
+ * ...), its stubs (WinApi-stubs.c) and the DirectX helpers provide; a
+ * definition here wins over the stub of the same name.  Functions are added as
+ * runtime testing demands.
  *
  * Guest pointers: the recompiled code stores 32-bit addresses (host value
  * minus pointer_offset).  Arguments arrive as raw uint32_t, so convert with
@@ -136,39 +136,9 @@ extern "C" void CCALL ign_cdp_decode(_cpu *cpu)
     memcpy(record + 0x14, &counter, 2);
 }
 
-/* Ignition does not spawn helper programs; ERROR_FILE_NOT_FOUND is what
- * Windows returns for a command it cannot start. */
-extern "C" uint32_t CCALL WinExec_c(uint32_t a0, uint32_t a1)
-{
-    (void)a1;
-    fprintf(stderr, "WinExec: not started: %s\n", (a0 != 0) ? (const char *)GUEST_MEM(a0) : "");
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-
-/* Ignition's audio is CD tracks through MCI plus wave sound effects; it opens
- * no MIDI stream.  Fail the way a machine with no MIDI device would. */
-extern "C" uint32_t CCALL midiStreamOpen_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    if (a0 != 0) *(uint32_t *)GUEST_MEM(a0) = 0;
-    return 6; /* MMSYSERR_NODRIVER */
-}
-
 #ifdef __cplusplus
 }
 #endif
-
-extern "C" uint32_t CCALL GetWindowLongA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 0;
-}
-
-extern "C" uint32_t CCALL SetWindowLongA_c(uint32_t a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return 0;
-}
 
 extern "C" uint32_t CCALL GetClientRect_c(uint32_t a0, uint32_t a1)
 {
@@ -193,94 +163,6 @@ extern "C" uint32_t CCALL GetWindowRect_c(uint32_t a0, uint32_t a1)
         uint32_t *r = (uint32_t*)GUEST_MEM(a1);
         r[0] = r[1] = 0;
         r[2] = 640; r[3] = 480;
-    }
-    return 1;
-}
-
-extern "C" uint32_t CCALL SendMessageA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
-}
-
-extern "C" uint32_t CCALL SetForegroundWindow_c(uint32_t a0)
-{
-    (void)a0;
-    return 1;
-}
-
-extern "C" uint32_t CCALL SystemParametersInfoA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
-}
-
-extern "C" uint32_t CCALL SetWindowTextA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-extern "C" uint32_t CCALL SetTimer_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 1;
-}
-
-extern "C" uint32_t CCALL KillTimer_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-extern "C" uint32_t CCALL BeginPaint_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 0;
-}
-
-extern "C" uint32_t CCALL EndPaint_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-extern "C" uint32_t CCALL FillRect_c(uint32_t a0, uint32_t a1, uint32_t a2)
-{
-    (void)a0; (void)a1; (void)a2;
-    return 1;
-}
-
-extern "C" uint32_t CCALL SetEnvironmentVariableA_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0; (void)a1;
-    return 1;
-}
-
-extern "C" uint32_t CCALL CompareStringA_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return 2; /* CSTR_EQUAL */
-}
-
-extern "C" uint32_t CCALL CompareStringW_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5;
-    return 2;
-}
-
-extern "C" uint32_t CCALL RaiseException_c(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
-{
-    (void)a0; (void)a1; (void)a2; (void)a3;
-    return 0;
-}
-
-extern "C" uint32_t CCALL GetFileInformationByHandle_c(uint32_t a0, uint32_t a1)
-{
-    (void)a0;
-    if (a1 != 0)
-    {
-        memset(GUEST_MEM(a1), 0, 52); /* BY_HANDLE_FILE_INFORMATION size approx */
     }
     return 1;
 }

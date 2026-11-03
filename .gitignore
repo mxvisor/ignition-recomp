@@ -6,14 +6,5 @@
 
 # ISO-образ диска и оригинальный EXE — не в репозитории
 /*.EXE
-tools/*.iso
 
 # Игровые данные лежат вне репозитория: ../iso -> ../../IGNIGION/iso.
-# локальные заметки о SR — их место не в коммите
-/SR-CLAUDE.md
-
-# снимки и состояние прогонов
-tools/shots/
-tools/dosbox-overlay/
-tools/dosbox-ign.conf
-tools/dosbox.log

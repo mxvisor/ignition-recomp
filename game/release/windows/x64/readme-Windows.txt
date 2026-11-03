@@ -61,6 +61,8 @@ IGN_DATA_DIR    the game's directory, when it is not the program's own
 IGN_WRITE_ROOT  where the files the game writes go (see "Saved games")
 IGN_NOSOUND=1   no digital sound (=0: sound, whatever the file says)
 IGN_NOMUSIC=1   no music (=0: music, whatever the file says)
+IGN_3D_RESOLUTION=WxH  the 3D view at that resolution (off: the game's own)
+IGN_ANTIALIASING=2/4/8/16  edge smoothing of the 3D view (0: off)
 
 
 Misc

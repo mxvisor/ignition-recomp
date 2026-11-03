@@ -8,18 +8,8 @@
 /*.EXE
 /*.exe
 /*.iso
-tools/*.iso
 
 # игровые данные лежат вне репозитория: ../iso
 iso
 iso_unpacked
 IGN_WIN.EXE
-
-# локальные заметки о SR — их место не в коммите
-/SR-CLAUDE.md
-
-# снимки и состояние прогонов
-tools/shots/
-tools/dosbox-overlay/
-tools/dosbox-ign.conf
-tools/dosbox.log

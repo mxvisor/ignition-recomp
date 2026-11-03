@@ -52,12 +52,10 @@
 
 /* the DOS frame of the port (Game_dosmain.c) */
 #define GAME_RUNTIME_INIT() IGN_RuntimeInit()
-#define GAME_RUNTIME_DEINIT() IGN_RuntimeDeinit()
 
 /* the DOS runtime (Game_dosint.c, Game_dosrt.c) */
 #define GAME_DOS_INTERRUPT(number, regs) IGN_DosInterrupt(number, regs)
 #define GAME_DOS_REALMODE_INTERRUPT(vector, regs, es) IGN_DosRealModeInterrupt(vector, regs, es)
-#define GAME_DOS_VIDEO_WINDOW(address, size) IGN_DosVideoWindow(address, size)
 
 /* the port starts at the game's C main (the alias main_), not at the Watcom
  * startup code */

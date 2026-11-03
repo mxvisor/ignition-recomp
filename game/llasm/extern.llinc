@@ -103,14 +103,6 @@ include dos.llinc
 ; global_aliases.sci and must be visible here too.
 extern loc_38086
 
-; The host buffer the game's A0000h video window is redirected to, as an
-; address (instruction_replacements.sci loads it where the code builds one).
-extern ign_vga_window
-
 ; The DOS environment block as an address: the start-up code scans it flat
 ; (instruction_replacements.sci loads it where it keeps the segment offset).
 extern ign_env_block
-
-; The environment as a NULL-terminated array of string addresses, which the
-; C library start-up the port does not run would have built for getenv.
-extern ign_environ

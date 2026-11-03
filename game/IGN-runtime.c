@@ -71,20 +71,13 @@
 extern "C" {
 #endif
 
-#define IGN_LOWMEM_BASE 0x10000u
-#define IGN_LOWMEM_SIZE 0x80000u
-#define IGN_ENV_OFFSET  0x100u
-/* The environment block gets its own paragraph (PSP+1) and one more for the
- * empty block, so the first DOS allocation must start after both. */
-#define IGN_ARENA_START (IGN_ENV_OFFSET + 0x100u)
-#define IGN_VGA_BASE 0x000a0000u
-#define IGN_VGA_WINDOW 0x10000u
+/* the conventional memory DOS gives the program, from its PSP on (Game_dosmem.h) */
+#define IGN_DOS_MEMORY (DOS_MEMORY_END - DOS_PSP_ADDRESS)
+#define IGN_VGA_WINDOW DOS_VGA_SIZE
 #define IGN_VIDEO_MEMORY 0x100000u
 
 extern _cpu *x86_initialize_cpu(void);
 
-static int runtime_argc;
-static char **runtime_argv;
 static uint8_t *framebuffer;
 
 /* IGN_TRACE_INT: the start-up records run, and the real-mode interrupts
@@ -105,8 +98,8 @@ uint32_t ign_init_table;
 
 /* The video code looks at its mode-info block (a pointer the VBE set-up fills
  * in later) before that exists. Under DOS the pointer is zero and the reads
- * land in the interrupt vector table, whose bytes are 0xC3 here; a host without
- * a mappable page zero needs a real block of the same content instead. */
+ * land in the interrupt vector table, whose bytes are 0xC3 there; the port's
+ * table is zeros (Game_dosmem.h), so the pointer gets a block of 0xC3 instead. */
 static uint8_t mode_info_stand_in[256];
 uint32_t ign_mode_info_stand_in;
 
@@ -160,14 +153,12 @@ static const void *vbe_find_mode(uint16_t mode, uint16_t *width, uint16_t *heigh
     return NULL;
 }
 
-/* The window is a host buffer of its own (the guest code addresses it through
- * ign_vga_window); switching the bank saves it into video memory and loads the
- * new bank.  IGN_SyncVideo() saves the shown bank before the frame is drawn. */
+/* The window is the DOS memory at A0000h (Game_dosmem.h); switching the bank
+ * saves it into video memory and loads the new bank.  IGN_SyncVideo() saves
+ * the shown bank before the frame is drawn. */
 static uint8_t *vga_window_buffer;
-uint32_t ign_vga_window;
+/* the guest address of the DOS environment block (instruction_replacements.sci) */
 uint32_t ign_env_block;
-uint32_t ign_environ;
-static uint32_t environ_array[2];
 
 void IGN_SyncVideo(void)
 {
@@ -191,42 +182,6 @@ static void vbe_set_size(uint32_t width, uint32_t height, int clear)
     memcpy(vga_window_buffer, framebuffer, IGN_VGA_WINDOW);
     Render_Width = width;
     Render_Height = height;
-}
-
-/* The host copy of a guest access to the A0000h window, or NULL. */
-uint8_t *IGN_DosVideoWindow(uint32_t address, uint32_t size)
-{
-    if (vga_window_buffer == NULL || address < IGN_VGA_BASE || address + size > IGN_VGA_BASE + IGN_VGA_WINDOW) return NULL;
-    return vga_window_buffer + (address - IGN_VGA_BASE);
-}
-
-static void psp_write_command_tail(void)
-{
-    unsigned int pos = 0;
-    unsigned int index;
-
-    if (Game_DosMemBase() == NULL) return;
-
-    memset(Game_DosMemBase() + 0x80, 0, 128);
-
-    if (runtime_argc > 1 && runtime_argv != NULL) {
-        for (index = 1; index < (unsigned int)runtime_argc; index++) {
-            const char *arg = runtime_argv[index] != NULL ? runtime_argv[index] : "";
-            while (*arg != '\0' && pos < 126) {
-                Game_DosMemBase()[0x81 + pos] = (uint8_t)*arg;
-                pos++;
-                arg++;
-            }
-            if (index + 1u < (unsigned int)runtime_argc && pos < 126) {
-                Game_DosMemBase()[0x81 + pos] = ' ';
-                pos++;
-            }
-            if (pos >= 126) break;
-        }
-    }
-
-    Game_DosMemBase()[0x80] = (uint8_t)pos;
-    Game_DosMemBase()[0x81 + pos] = 0x0d;
 }
 
 /* INT 21h, what only this game's extender asks for; the rest is
@@ -309,7 +264,7 @@ static int dos_call(Game_DosRegs *regs)
     case 0x51:
     case 0x62:
         /* Get PSP segment. */
-        Game_DosSetBX(regs, (uint16_t)(IGN_LOWMEM_BASE >> 4));
+        Game_DosSetBX(regs, (uint16_t)(DOS_PSP_ADDRESS >> 4));
         Game_DosSetCarry(regs, 0);
         return 1;
     case 0x48: {
@@ -324,8 +279,8 @@ static int dos_call(Game_DosRegs *regs)
                 Game_DosSetCarry(regs, 1);
                 return 1;
             }
-            map[0] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 8);
-            map[1] = (uint8_t)((IGN_LOWMEM_SIZE / 16u) >> 16);
+            map[0] = (uint8_t)((IGN_DOS_MEMORY / 16u) >> 8);
+            map[1] = (uint8_t)((IGN_DOS_MEMORY / 16u) >> 16);
             map[2] = 3; /* available to the program */
             map[3] = 0;
             map[4] = 0;
@@ -372,10 +327,10 @@ static int dpmi_call(Game_DosRegs *regs)
             Game_DosSetCarry(regs, 1);
             return 1;
         }
-        map[0] = (uint8_t)IGN_LOWMEM_SIZE;
-        map[1] = (uint8_t)(IGN_LOWMEM_SIZE >> 8);
-        map[2] = (uint8_t)(IGN_LOWMEM_SIZE >> 16);
-        map[3] = (uint8_t)(IGN_LOWMEM_SIZE >> 24);
+        map[0] = (uint8_t)IGN_DOS_MEMORY;
+        map[1] = (uint8_t)(IGN_DOS_MEMORY >> 8);
+        map[2] = (uint8_t)(IGN_DOS_MEMORY >> 16);
+        map[3] = (uint8_t)(IGN_DOS_MEMORY >> 24);
         map[4] = 1; /* used: the flat model has no separate host space */
         memset(map + 5, 0, 15);
         Game_DosSetBX(regs, (uint16_t)Game_DosMemFreeParagraphs());
@@ -675,14 +630,22 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS *info)
 }
 #endif
 
+/* The game's part of the runtime, after the DOS world of Game_dosmain.c (the
+ * DOS memory with the PSP and the environment, the disc, the music). */
 int IGN_RuntimeInit(void)
 {
 #if defined(_WIN32)
     SetUnhandledExceptionFilter(crash_report);
 #endif
-    uint16_t psp_top;
     uint16_t env_segment;
 
+    if (!Game_CdPresent()) {
+        fprintf(stderr, "Ignition: no usable CD image or disc directory in %s; set IGN_CD_IMAGE or IGN_DATA_DIR\n",
+                Game_DataRoot());
+        return -1;
+    }
+
+    vga_window_buffer = Game_FrameBuffer;
     Game_FrameBuffer = (uint8_t *)x86_malloc(IGN_VIDEO_MEMORY);
     if (Game_FrameBuffer == NULL) {
         fprintf(stderr, "Ignition: video memory allocation failed (%u bytes)\n", IGN_VIDEO_MEMORY);
@@ -690,55 +653,15 @@ int IGN_RuntimeInit(void)
     }
     memset(Game_FrameBuffer, 0, IGN_VIDEO_MEMORY);
     framebuffer = (uint8_t *)Game_FrameBuffer;
-    vga_window_buffer = (uint8_t *)x86_malloc(IGN_VGA_WINDOW);
-    if (vga_window_buffer == NULL) {
-        fprintf(stderr, "Ignition: VGA window allocation failed (%u bytes)\n", IGN_VGA_WINDOW);
-        return -1;
-    }
-    memset(vga_window_buffer, 0, IGN_VGA_WINDOW);
-    ign_vga_window = GAME_PTR_TO_GUEST32(vga_window_buffer);
 
-    if (Game_DosRuntimeInit(IGN_LOWMEM_BASE, IGN_LOWMEM_SIZE, IGN_ARENA_START) != 0) return -1;
-    ign_env_block = GAME_PTR_TO_GUEST32(Game_DosMemBase() + IGN_ENV_OFFSET);
-    environ_array[0] = ign_env_block;
-    environ_array[1] = 0;
-    ign_environ = GAME_PTR_TO_GUEST32(environ_array);
-
-    psp_top = (uint16_t)((IGN_LOWMEM_BASE + IGN_LOWMEM_SIZE) >> 4);
-    memcpy(Game_DosMemBase() + 0x5c, &psp_top, sizeof(psp_top));
-    env_segment = (uint16_t)((IGN_LOWMEM_BASE + IGN_ENV_OFFSET) >> 4);
-    memcpy(Game_DosMemBase() + 0x2c, &env_segment, sizeof(env_segment));
-    /* DOS environment block: the card the game's sound driver looks for in
-     * BLASTER, then the terminating NUL. */
-    memcpy(Game_DosMemBase() + IGN_ENV_OFFSET, Game_DosBlaster(), strlen(Game_DosBlaster()) + 1);
-    /* DOS command tail at PSP:80h (filled from main args when available). */
-    psp_write_command_tail();
-
-    if (Game_CdInit(Game_DataRoot()) != 0) {
-        fprintf(stderr, "Ignition: no usable CD image or disc directory in %s; set IGN_CD_IMAGE or IGN_DATA_DIR\n",
-                Game_DataRoot());
-        return -1;
-    }
-
-    Game_MusicInit();
+    /* the environment block (BLASTER first, Game_dosmain.c) at the segment of
+     * PSP:2Ch, a DOS address and so a guest one */
+    memcpy(&env_segment, Game_DosMemBase() + 0x2c, sizeof(env_segment));
+    ign_env_block = (uint32_t)env_segment << 4;
 
     Game_ScreenWindow = Game_FrameBuffer;
     Game_ScreenWindowNum = 0;
     return 0;
-}
-
-void IGN_RuntimeDeinit(void)
-{
-    Game_MusicDeinit();
-    Game_CdDeinit();
-    Game_DosRuntimeDeinit();
-}
-
-void IGN_RuntimeSetMainArgs(int argc, char *argv[])
-{
-    runtime_argc = argc;
-    runtime_argv = argv;
-    psp_write_command_tail();
 }
 
 #ifdef __cplusplus

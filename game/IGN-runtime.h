@@ -41,14 +41,11 @@ extern "C" {
 #endif
 
 int IGN_RuntimeInit(void);
-void IGN_RuntimeDeinit(void);
-void IGN_RuntimeSetMainArgs(int argc, char *argv[]);
 /* Save the VBE window's bank into video memory, before a frame is read. */
 void IGN_SyncVideo(void);
 /* The hooks of Game_hooks.h */
 int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs);
 int IGN_DosRealModeInterrupt(uint8_t vector, Game_DosRegs *regs, uint16_t es);
-uint8_t *IGN_DosVideoWindow(uint32_t address, uint32_t size);
 
 #ifdef __cplusplus
 }

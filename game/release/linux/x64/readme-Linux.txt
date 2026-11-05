@@ -66,6 +66,17 @@ IGN_3D_RESOLUTION=WxH  the 3D view at that resolution (off: the game's own)
 IGN_ANTIALIASING=2/4/8/16  edge smoothing of the 3D view (0: off)
 
 
+The other programs
+------------------
+
+The archive holds two more ports of the same game, each the recompilation
+of another exe of the CD, for the same game directory:
+ignition-win  IGN_WIN.EXE, the Windows version without 3dfx (DirectDraw);
+              its settings are in ignition-win.cfg
+ignition-dos  MAINDOS.EXE, the DOS version
+The Display_ settings and IGN_3D_RESOLUTION, IGN_ANTIALIASING are of the
+3dfx program alone.
+
 Misc
 ----
 

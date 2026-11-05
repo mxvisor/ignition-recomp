@@ -52,6 +52,10 @@ int winapi_is_dd_active(void);
 /* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
 #define GAME_WINAPI_TOUCH_GAMEPAD 1
 
+/* Quit of the menu: the game posts itself WM_CLOSE, which DefWindowProc makes
+ * DestroyWindow; its window procedure answers WM_DESTROY with PostQuitMessage */
+#define GAME_WINAPI_DESTROY_MESSAGE 1
+
 /* the mix stays 300 ms ahead of the play cursor, a constant of the engine */
 #define GAME_DSOUND_CURSOR_BEHIND_MS 200
 

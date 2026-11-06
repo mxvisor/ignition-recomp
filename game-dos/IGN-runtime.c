@@ -35,10 +35,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32)
-#include <windows.h>
-#endif
-
 #include <SDL.h>
 
 #include "Game_memory.h"
@@ -372,80 +368,9 @@ static int dpmi_call(Game_DosRegs *regs)
  * symbol without inventing a bogus guest-only layout. */
 volatile uint16_t loc_38086 = 0;
 
-/* The animation player's frame decoder. The original keeps it as machine code
- * in its data object, which the recompiler does not translate, so the 255-opcode
- * stream is decoded here: EAX points at the player record (packed: frame buffer
- * at +4, frame count word at +8, loop word at +0xA, frame counter word at +0x14,
- * start of the stream at +0x1A, read position at +0x1E). The frame is a delta
- * painted into the persistent buffer; the result in EAX is 0 when the clip is
- * over and does not loop, else 1, and -1 when the record is not open. */
-void CCALL ign_cdp_decode(_cpu *cpu)
-{
-    uint8_t *record = (uint8_t *)GAME_GUEST32_TO_PTR(cpu->_eax);
-    uint32_t stream_at, buffer_at;
-    const uint8_t *src;
-    uint8_t *dst;
-    uint32_t open;
-    uint16_t frames, counter, loop;
-
-    memcpy(&open, record + 0x16, 4);
-    if (open == 0) {
-        cpu->_eax = 0xffffffffu;
-        return;
-    }
-    memcpy(&stream_at, record + 0x1e, 4);
-    memcpy(&buffer_at, record + 4, 4);
-    src = (const uint8_t *)GAME_GUEST32_TO_PTR(stream_at);
-    dst = (uint8_t *)GAME_GUEST32_TO_PTR(buffer_at);
-
-    for (;;) {
-        const uint8_t code = *src++;
-
-        if (code < 246) {
-            *dst++ = code;
-        } else if (code == 246) {
-            *dst++ = *src++;
-        } else if (code <= 250) {
-            dst += code - 245;
-        } else if (code == 251) {
-            dst += *src++;
-        } else if (code == 252) {
-            uint16_t skip;
-            memcpy(&skip, src, 2);
-            src += 2;
-            dst += skip;
-        } else if (code == 253) {
-            uint8_t count = src[0];
-            const uint8_t value = src[1];
-            src += 2;
-            do { *dst++ = value; } while (--count != 0);
-        } else if (code == 254) {
-            uint16_t count;
-            memcpy(&count, src, 2);
-            src += 2;
-            {
-                const uint8_t value = *src++;
-                do { *dst++ = value; } while (--count != 0);
-            }
-        } else {
-            break;
-        }
-    }
-
-    stream_at = GAME_PTR_TO_GUEST32(src);
-    memcpy(record + 0x1e, &stream_at, 4);
-    memcpy(&counter, record + 0x14, 2);
-    counter++;
-    memcpy(&frames, record + 8, 2);
-    cpu->_eax = 1;
-    if (frames == counter) {
-        memcpy(record + 0x1e, record + 0x1a, 4);
-        counter = 0;
-        memcpy(&loop, record + 0xa, 2);
-        if (loop != 1) cpu->_eax = 0;
-    }
-    memcpy(record + 0x14, &counter, 2);
-}
+/* the animation decoder; MAINDOS.EXE's returns -1 for a record that is not open */
+#define IGN_CDP_CHECK_OPEN
+#include "../game/IGN-cdp.h"
 
 /* Frame limiter, run at the start of the game's per-frame step. The original
  * paces itself on nothing but its own speed and scales every movement by the
@@ -609,34 +534,10 @@ int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs)
     }
 }
 
-#if defined(_WIN32)
-/* A crash report for the game thread: where the host code stopped and the
- * guest registers and stack at that point. */
-static LONG WINAPI crash_report(EXCEPTION_POINTERS *info)
-{
-    _cpu *cpu = x86_initialize_cpu();
-    const uint32_t *stack = (const uint32_t *)(uintptr_t)(pointer_offset + cpu->_esp);
-    unsigned int index;
-
-    fprintf(stderr, "crash %08lx at %p, address %p\n", (unsigned long)info->ExceptionRecord->ExceptionCode,
-            info->ExceptionRecord->ExceptionAddress,
-            info->ExceptionRecord->NumberParameters > 1 ? (void *)info->ExceptionRecord->ExceptionInformation[1] : NULL);
-    fprintf(stderr, "eax=%08x ecx=%08x edx=%08x ebx=%08x esp=%08x ebp=%08x esi=%08x edi=%08x\n",
-            cpu->_eax, cpu->_ecx, cpu->_edx, cpu->_ebx, cpu->_esp, cpu->_ebp, cpu->_esi, cpu->_edi);
-    for (index = 0; index < 16; index++) fprintf(stderr, "%08x ", stack[index]);
-    fprintf(stderr, "\n");
-    fflush(stderr);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-#endif
-
 /* The game's part of the runtime, after the DOS world of Game_dosmain.c (the
  * DOS memory with the PSP and the environment, the disc, the music). */
 int IGN_RuntimeInit(void)
 {
-#if defined(_WIN32)
-    SetUnhandledExceptionFilter(crash_report);
-#endif
     uint16_t env_segment;
 
     if (!Game_CdPresent()) {

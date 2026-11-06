@@ -157,13 +157,3 @@ define _grGlideGetState@4 grGlideGetState_asm2c
 define _grClipWindow@16 grClipWindow_asm2c
 define _grAADrawPoint@4 grAADrawPoint_asm2c
 funcv ign_cdp_decode $
-define ign_cr0 ign_cr0_asm2c
-define ign_ds_limit ign_ds_limit_asm2c
-define ign_env_block ign_env_block_asm2c
-define ign_environ ign_environ_asm2c
-define ign_idt_base ign_idt_base_asm2c
-define ign_init_table ign_init_table_asm2c
-define ign_int86_no ign_int86_no_asm2c
-define ign_int86_thunk ign_int86_thunk_asm2c
-define ign_mode_info_stand_in ign_mode_info_stand_in_asm2c
-define ign_vga_window ign_vga_window_asm2c

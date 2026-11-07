@@ -24,8 +24,7 @@
 include llasm.llinc
 
 ;; func, not funcv: funcv tells llasm the result is void, and `mov eax, tmp0`
-;; after the call would read an unset tmp0 instead of the key state.
-func Game_checkch
+;; after the call would read an unset tmp0 instead of the key.
 func Game_getch
 func Game_vprintf *format, *ap
 func Game_vsprintf *buf, *format, *ap
@@ -37,39 +36,12 @@ func Game_fread *buffer, size, count, *stream
 func Game_fwrite *buffer, size, count, *stream
 func Game_fseek *stream, offset, whence
 func Game_fgetc *stream
-funcv Game_setbuf *stream, *buffer
 func Game_vfprintf *stream, *format, *ap
 func Game_vfscanf *stream, *format, *ap
 func Game_open *path, oflag
 func Game_read handle, *buffer, length
 func Game_close handle
 func Game_filelength handle
-funcv Game_AIL_startup
-funcv Game_AIL_shutdown
-func Game_AIL_set_preference number, value
-func Game_AIL_register_timer callback
-funcv Game_AIL_set_timer_period timer, microseconds
-funcv Game_AIL_start_timer timer
-func Game_AIL_install_DIG_INI *dig
-funcp Game_AIL_allocate_sample_handle *dig
-funcv Game_AIL_init_sample *S
-funcv Game_AIL_set_sample_address *S, *start, len
-funcv Game_AIL_set_sample_type *S, format, flags
-funcv Game_AIL_start_sample *S
-funcv Game_AIL_stop_sample *S
-funcv Game_AIL_end_sample *S
-funcv Game_AIL_set_sample_playback_rate *S, playback_rate
-funcv Game_AIL_set_sample_volume *S, volume
-funcv Game_AIL_set_sample_loop_count *S, loop_count
-func Game_AIL_sample_status *S
-
-proc SR_checkch public
-    call Game_checkch
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
 
 proc SR_getch public
     call Game_getch
@@ -114,7 +86,7 @@ proc SR_sprintf public
     add esp, esp, 4
     tcall tmp0
 endp
-;; WATCOM _nmalloc/_nfree, register convention like kbhit/getch above: the
+;; WATCOM _nmalloc/_nfree, register convention like getch above: the
 ;; argument arrives in eax and every other register is preserved. _nfree
 ;; returns nothing, so eax is left as it is.
 ;;
@@ -135,15 +107,9 @@ proc SR__nfree public
     tcall tmp0
 endp
 
-;; WATCOM _malloc, the raw allocator: same register convention and the same host
-;; allocator as _nmalloc, so the two cannot hand out incompatible pointers.
-;;
-;;   eax = size_t size
-;;   [esp] = return address
-
 ;; WATCOM file I/O (Game_vfs.c). The register-convention ones are shaped
 ;; like _nmalloc above: arguments in eax, edx, ebx, ecx in that order, the
-;; result in eax, every other register preserved. setbuf returns nothing.
+;; result in eax, every other register preserved.
 
 ;;   eax = const char *filename, edx = const char *mode
 proc SR_fopen public
@@ -194,14 +160,6 @@ endp
 proc SR_fgetc public
     call Game_fgetc eax
     mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-;;   eax = FILE *stream, edx = char *buffer
-proc SR_setbuf public
-    call Game_setbuf eax, edx
     load tmp0, esp, 4
     add esp, esp, 4
     tcall tmp0
@@ -277,191 +235,6 @@ proc SR_open public
     add tmp1, esp, 2*4
     load tmp1, tmp1, 4
     call Game_open tmp0, tmp1
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-;; Miles AIL 3.x (IGN-sound.c), cdecl: arguments on the stack from [esp + 4],
-;; the caller pops them, the result in eax.  AIL's own wrappers preserve ebx,
-;; esi, edi and ebp; these leave every register but eax untouched.
-
-proc SR_AIL_startup public
-    call Game_AIL_startup
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_shutdown public
-    call Game_AIL_shutdown
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_preference public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    call Game_AIL_set_preference tmp0, tmp1
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_register_timer public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_register_timer tmp0
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_timer_period public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    call Game_AIL_set_timer_period tmp0, tmp1
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_start_timer public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_start_timer tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_install_DIG_INI public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_install_DIG_INI tmp0
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_allocate_sample_handle public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_allocate_sample_handle tmp0
-    mov eax, tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_init_sample public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_init_sample tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_sample_address public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    add tmp2, esp, 3*4
-    load tmp2, tmp2, 4
-    call Game_AIL_set_sample_address tmp0, tmp1, tmp2
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_sample_type public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    add tmp2, esp, 3*4
-    load tmp2, tmp2, 4
-    call Game_AIL_set_sample_type tmp0, tmp1, tmp2
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_start_sample public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_start_sample tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_stop_sample public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_stop_sample tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_end_sample public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_end_sample tmp0
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_sample_playback_rate public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    call Game_AIL_set_sample_playback_rate tmp0, tmp1
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_sample_volume public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    call Game_AIL_set_sample_volume tmp0, tmp1
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_set_sample_loop_count public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    add tmp1, esp, 2*4
-    load tmp1, tmp1, 4
-    call Game_AIL_set_sample_loop_count tmp0, tmp1
-    load tmp0, esp, 4
-    add esp, esp, 4
-    tcall tmp0
-endp
-
-proc SR_AIL_sample_status public
-    add tmp0, esp, 4
-    load tmp0, tmp0, 4
-    call Game_AIL_sample_status tmp0
     mov eax, tmp0
     load tmp0, esp, 4
     add esp, esp, 4

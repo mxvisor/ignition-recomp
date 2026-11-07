@@ -26,19 +26,13 @@
 ;;  (IGN-runtime.c and the other IGN-*.c).
 ;;
 ;;  Most DOS/library calls go through the raw int/in/out instructions SR
-;;  translates to the bridges llasm.llinc's includes declare; the console-input
-;;  pair (kbhit/getch) and the WATCOM C library go through external_procedures.sci
-;;  -> SR_checkch/SR_getch/SR_* instead (SR-asm-calls.llasm, compiled as its own
+;;  translates to the bridges llasm.llinc's includes declare; console input
+;;  (getch) and the WATCOM C library go through external_procedures.sci
+;;  -> SR_getch/SR_* instead (SR-asm-calls.llasm, compiled as its own
 ;;  .o -- a `tcall` target has to be declared external here or llasm rejects it
 ;;  as unknown even though the symbol resolves fine at final link). SR_CheckTimer
 ;;  is called by every ACTION_* macro (see macros.llinc) but isn't part of any
 ;;  llasm-support include, so every game declares it here itself.
-;;
-;;  SKELETON: only SR__nmalloc, the ign_* data symbols and SR_CheckTimer are
-;;  referenced by the output generated so far; the rest is declared for the
-;;  copies of IGN-proc*/IGN-sound.c's entry points and will be needed once
-;;  SR-games/Ignition/SR/llasm/external_procedures.sci is confirmed against
-;;  MAINDOS.EXE (its addresses are still provisional).
 ;;
 
 funcv SR_CheckTimer
@@ -49,7 +43,6 @@ extern ign_init_table
 extern Game_DosMemLastBlock
 extern ign_mode_info_stand_in
 
-proc SR_checkch external
 proc SR_getch external
 ; WATCOM printf. Replaced host-side so console output is not held in the
 ; guest's own line-buffered stdout: the startup banner ends without a newline,
@@ -57,44 +50,23 @@ proc SR_getch external
 proc SR_printf external
 ; WATCOM sprintf.
 proc SR_sprintf external
-; WATCOM _nmalloc/_nfree, also referenced from data (the AIL_mem_use_malloc/free
-; hooks).
+; WATCOM _nmalloc/_nfree.
 proc SR__nmalloc external
 proc SR__nfree external
-; WATCOM file I/O (Game_vfs.c): the stream functions the game and AIL
-; call, and the handle-level open/read/close/filelength.
+; WATCOM file I/O (Game_vfs.c): the stream functions the game
+; calls, and the handle-level open/read/close/filelength.
 proc SR_fopen external
 proc SR_fclose external
 proc SR_fread external
 proc SR_fwrite external
 proc SR_fseek external
 proc SR_fgetc external
-proc SR_setbuf external
 proc SR_fprintf external
 proc SR_fscanf external
 proc SR_open external
 proc SR_read external
 proc SR_close external
 proc SR_filelength external
-; Miles AIL 3.x (IGN-sound.c): the 18 entry points the game calls.
-proc SR_AIL_startup external
-proc SR_AIL_shutdown external
-proc SR_AIL_set_preference external
-proc SR_AIL_register_timer external
-proc SR_AIL_set_timer_period external
-proc SR_AIL_start_timer external
-proc SR_AIL_install_DIG_INI external
-proc SR_AIL_allocate_sample_handle external
-proc SR_AIL_init_sample external
-proc SR_AIL_set_sample_address external
-proc SR_AIL_set_sample_type external
-proc SR_AIL_start_sample external
-proc SR_AIL_stop_sample external
-proc SR_AIL_end_sample external
-proc SR_AIL_set_sample_playback_rate external
-proc SR_AIL_set_sample_volume external
-proc SR_AIL_set_sample_loop_count external
-proc SR_AIL_sample_status external
 
 include dos.llinc
 

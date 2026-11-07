@@ -44,7 +44,6 @@
 #include "Game_cdrom.h"
 #include "Game_music.h"
 #include "Game_dossb.h"
-#include "Game_sound.h"
 #include "IGN-runtime.h"
 #include "Game_dosmem.h"
 #include "Game_dosint.h"

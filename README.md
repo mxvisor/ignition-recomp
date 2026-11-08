@@ -62,7 +62,7 @@ of the 3dfx program alone, off by default:
 
 | Key | What it does |
 |---|---|
-| `Display_3D_Resolution` | the Glide picture drawn at a higher resolution (`WxH`; the game opens 640×400), kept 4:3 |
+| `Display_3D_Resolution` | the Glide picture drawn at a higher resolution (`WxH`; the game opens 640×400), kept 4:3; also the panel's item "3D resolution" (off, 640x480 … 1920x1440), changed at once |
 | `Display_Antialiasing` | the edges of the 3D smoothed (multisampling: 2, 4, 8, 16) |
 
 ## Building

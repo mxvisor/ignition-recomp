@@ -57,4 +57,8 @@
 #define GAME_WINDOW_WIDTH 640
 #define GAME_WINDOW_HEIGHT 480
 
+/* the item "3D resolution" of the port's panel: Display_3D_Resolution (the
+ * game opens Glide at 640x400) switched during the game */
+#define GAME_GLIDE_3D_RESOLUTION_ITEM 1
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

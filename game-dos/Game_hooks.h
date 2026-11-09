@@ -35,7 +35,7 @@
 /* the port's environment variables: GAME_ENV("CD_IMAGE") is $IGN_CD_IMAGE */
 #define GAME_ENV(name) "IGN_" name
 /* a directory the game reads from the CD: the game directory holding it is
- * also the disc (a portable copy; Game_cdrom.c) */
+ * also the disc (a distrib copy; Game_cdrom.c) */
 #define GAME_CD_MARKER "BALTAZAR"
 /* the game directory (Game_gamedir.c) */
 #define GAME_DATA_MARKERS "MENUBKG.DAT", "IGN_DOS.BAT"

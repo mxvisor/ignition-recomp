@@ -37,7 +37,7 @@
 #define GAME_ENV(name) "IGN_" name
 
 /* a directory the game reads from the CD: the game directory holding it is
- * also the disc (a portable copy) */
+ * also the disc (a distrib copy) */
 #define GAME_CD_MARKER "BALTAZAR"
 
 /* files that tell the game directory */

@@ -72,7 +72,7 @@ MinGW-w64 for Windows; the Android SDK and NDK for Android (see
 [SR-SDK's README](SR-SDK/README.md#requirements)).
 
 The recompiler reads the programs from the CD, so the image is needed for the build as
-well. Put it, and the patch, where [`game/portable.cfg`](game/portable.cfg) points, beside
+well. Put it, and the patch, where [`game/distrib.cfg`](game/distrib.cfg) points, beside
 the repository: `image=../iso/IGNITION.nrg` and `patch=../iso/Ignition_x64_Fix.rar` (it
 gives `ign_3dfx.exe` and the `.TFX` files of the 3dfx version). The build checks each
 executable against the SHA-256 in `game*/recomp/`.

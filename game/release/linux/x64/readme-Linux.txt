@@ -27,7 +27,7 @@ Put files from this archive into the installed game's directory
 2) copy the files from this archive into the game's directory
 3) put an image of the CD into the directory CD in the game's directory
    (see "The CD")
-4) run the game: ignition in the game's directory
+4) run the game: ignition-x64 in the game's directory
 
 
 The CD
@@ -72,9 +72,9 @@ The other programs
 
 The archive holds two more ports of the same game, each the recompilation
 of another exe of the CD, for the same game directory:
-ignition-win  IGN_WIN.EXE, the Windows version without 3dfx (DirectDraw);
-              its settings are in ignition-win.cfg
-ignition-dos  MAINDOS.EXE, the DOS version
+ignition-win-x64  IGN_WIN.EXE, the Windows version without 3dfx (DirectDraw);
+                  its settings are in ignition-win.cfg
+ignition-dos-x64  MAINDOS.EXE, the DOS version
 The Display_ settings and IGN_3D_RESOLUTION, IGN_ANTIALIASING are of the
 3dfx program alone.
 

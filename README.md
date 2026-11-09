@@ -80,7 +80,7 @@ executable against the SHA-256 in `game*/recomp/`.
 ```sh
 git clone --recursive <this repository>
 cd ignition-recomp
-make linux              # all three: build/bin/pc64-linux/ignition, ignition-win, ignition-dos
+make linux              # all three: build/bin/x64-linux/ignition-x64, ignition-win-x64, ignition-dos-x64
 make windows            # MinGW-w64 cross build, with the SDL DLLs
 make apk                # Android, arm64: the 3dfx program
 make apk TARGET=win     # ... or the Windows one (TARGET=dos: the DOS one)

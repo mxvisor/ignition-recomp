@@ -97,7 +97,7 @@ make windows            # MinGW-w64 cross build, with the SDL DLLs
 make apk                # Android, arm64: the 3dfx program
 make apk TARGET=win     # ... or the Windows one (TARGET=dos: the DOS one)
 make distrib            # the archive with the game directory, in build/distrib/ (your own copy: it holds the game's files)
-make release            # the archive of the programs alone, to publish: build/distrib/ignition-x64-port.zip
+make release            # the programs alone, without the game's files, for your own installed game: build/distrib/ignition-x64-port.zip
 scons target=dos        # one program alone (target=win: the Windows one)
 ```
 

@@ -20,7 +20,6 @@ loc_8215D,3,;mov cr0, eax|store eax, Game_DosCr0, 4
 loc_821BD,3,;mov eax, cr0|load eax, Game_DosCr0, 4
 loc_821C2,3,;mov cr0, eax|store eax, Game_DosCr0, 4
 loc_822B5,3,;lsl eax, eax|load eax, Game_DosDsLimit, 4
-loc_84230,11,;lea esi,[esi+esi*2]; lea eax,cs:[esi+loc_842D6]; push eax|store esi, Game_DosInt86No, 4|PUSH Game_DosInt86Thunk
 loc_5615E,6,;mov [loc_D8031], esi|load esi, ign_env_block, 4|store esi, loc_D8031, 1
 loc_82BCF,6,;mov esi, [loc_E7058]|load esi, Game_DosEnviron, 4
 loc_64497,3,;shl eax, 4|load eax, Game_DosMemLastBlock, 4

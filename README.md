@@ -42,7 +42,7 @@ The three programs:
   LLVM compiles it for x86-64 and arm64.
 - **Win32 runtime** (SR-SDK `runtime/win32`), for `ignition` and `ignition-win`: the
   windows and messages, the files, the registry, DirectDraw, DirectSound, DirectInput.
-- **Glide** (SR-SDK `runtime/win32/glide`), for `ignition`: the game's triangles, textures
+- **Glide** (SR-SDK `runtime/core/glide`), for `ignition`: the game's triangles, textures
   and frame-buffer writes, drawn with OpenGL (OpenGL ES 3 on Android).
 - **DOS runtime** (SR-SDK `runtime/dos`), for `ignition-dos`: the DOS services, the timer,
   the keyboard, the CD drive, and an emulated Sound Blaster 2.0 for the game's own

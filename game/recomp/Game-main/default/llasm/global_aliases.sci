@@ -1,1 +1,13 @@
 loc_4605D0,main_
+loc_48FBC8,ign_screen_width
+loc_621860,ign_palette16
+loc_53A22C,ign_layer_width
+loc_493808,ign_front_camera
+loc_54AFE0,ign_layer8
+loc_4F64B4,ign_surface_width
+loc_6263A8,ign_surface_width2
+loc_4F65EC,ign_surface_stride
+loc_4F65E8,ign_surface_stride2
+loc_62639C,ign_surface_stride3
+loc_4F64B8,ign_surface_stride256
+loc_6263B0,ign_surface_stride256_2

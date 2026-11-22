@@ -65,7 +65,7 @@ The three programs:
 
 ![The port's panel (F12) over a race](docs/panel.jpg)
 
-![A race on an Android phone, with the port's on-screen buttons](docs/android.jpg)
+![A race on an Android phone, with the port's on-screen buttons: the picture switched between 4:3 and 16:9 (the mod "Wide screen")](docs/android.gif)
 
 ## Mods
 
@@ -74,8 +74,9 @@ of the 3dfx program alone, off by default:
 
 | Key | What it does |
 |---|---|
-| `Display_3D_Resolution` | the Glide picture drawn at a higher resolution (`WxH`; the game opens 640×400), kept 4:3; also the panel's item "3D resolution" (off, 640x480 … 1920x1440), changed at once |
+| `Display_3D_Resolution` | the Glide picture drawn at a higher resolution (`WxH`; the game opens 640×400), kept 4:3 (16:9 with `Display_Widescreen`); also the panel's item "3D resolution" (off, 640x480 … 1920x1440), changed at once |
 | `Display_Antialiasing` | the edges of the 3D smoothed (multisampling: 2, 4, 8, 16) |
+| `Display_Widescreen` | the mod "Wide screen", from the next start (the panel's item "Widescreen (restart)"): "3D resolution" has the 16:9 sizes too (854x480 … 2560x1440). A 16:9 size makes the screen 854×400 instead of 640×400, at once, during a race too: the race shows more of the track at the sides, its panels keep to the edges; the menus keep their 640 in the middle |
 
 ## Building
 

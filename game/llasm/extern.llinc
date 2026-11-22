@@ -157,3 +157,15 @@ define _grGlideGetState@4 grGlideGetState_asm2c
 define _grClipWindow@16 grClipWindow_asm2c
 define _grAADrawPoint@4 grAADrawPoint_asm2c
 funcv ign_cdp_decode $
+;; the widescreen mod (IGN-wide.c)
+func ign_race_width
+func ign_front_width
+func ign_menu_width
+func ign_menu_layer
+funcv ign_screen_mode $
+func ign_iris_column column, row
+funcv ign_blit8 $
+func ign_front_left
+funcv ign_menu_iris $
+func ign_race_sync
+func ign_front_frame

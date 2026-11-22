@@ -61,4 +61,8 @@
  * game opens Glide at 640x400) switched during the game */
 #define GAME_GLIDE_3D_RESOLUTION_ITEM 1
 
+/* the mod "Wide screen" (IGN-wide.c): with Display_Widescreen=on, the 16:9 sizes of "3D
+ * resolution" make the screen 16:9, at once, in the menus and during a race */
+#define GAME_GLIDE_WIDESCREEN 1
+
 #endif /* _GAME_HOOKS_H_INCLUDED_ */

@@ -67,6 +67,11 @@ proc SR_open external
 proc SR_read external
 proc SR_close external
 proc SR_filelength external
+; the handlers of the Sound Blaster's IRQ (SR-asm-calls.llasm), which the
+; vector gets in place of the driver's own in the data object
+proc ign_sb_isr_1 external
+proc ign_sb_isr_2 external
+proc ign_sb_isr_3 external
 
 include dos.llinc
 

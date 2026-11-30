@@ -240,3 +240,50 @@ proc SR_open public
     add esp, esp, 4
     tcall tmp0
 endp
+
+;; The handlers of the Sound Blaster's IRQ.  The game's sound driver has three
+;; of them, one for each way it plays (loc_E67B8, loc_E67FC, loc_E6840): code
+;; in its data object, the port of the card patched into it at run time
+;; (base+0Eh at loc_E67BC, loc_E6800, loc_E6844: ign_sb_port_1..3 of
+;; global_aliases.sci), each acknowledging the card
+;; and the two interrupt controllers:
+;;
+;;   push eax; push edx; mov dx, base+0Eh; in al, dx; mov al, 20h; out 20h, al
+;;   mov al, 20h; out 0A0h, al; pop edx; pop eax; sti; iretd
+;;
+;; SR translates the code of the code objects only, so the vector gets these
+;; in their place (instruction_replacements.sci, where the driver sets it).
+;; They change no guest register; iretd as SR translates it.
+func X86_InPortProcedure port, size
+funcv X86_OutPortProcedure port, size, value
+extern ign_sb_port_1
+extern ign_sb_port_2
+extern ign_sb_port_3
+
+macro IGN_SB_ISR port_word
+    load16z tmp0, \port_word, 2
+    mov tmp1, 1
+    call X86_InPortProcedure tmp0, tmp1
+    mov tmp0, 0x20
+    mov tmp1, 1
+    mov tmp2, 0x20
+    call X86_OutPortProcedure tmp0, tmp1, tmp2
+    mov tmp0, 0xa0
+    call X86_OutPortProcedure tmp0, tmp1, tmp2
+    POP tmp1
+    add esp, esp, 4
+    POPFD
+    tcall tmp1
+endm
+
+proc ign_sb_isr_1 public
+    IGN_SB_ISR ign_sb_port_1
+endp
+
+proc ign_sb_isr_2 public
+    IGN_SB_ISR ign_sb_port_2
+endp
+
+proc ign_sb_isr_3 public
+    IGN_SB_ISR ign_sb_port_3
+endp

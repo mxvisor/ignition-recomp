@@ -30,4 +30,7 @@ loc_6F1F0,3,;shl eax, 4|load eax, Game_DosMemLastBlock, 4
 loc_6F11E,3,;shl eax, 4|load eax, Game_DosMemLastBlock, 4
 loc_55388,6,
 loc_5538E,5,;the frame decoder of the animation player lives in the data object|call ign_cdp_decode $
-loc_12BB8,1,;limit the frame rate|PUSH ebx|call IGN_FrameLimit
+loc_10060,1,;push edx: the start of a frame of the game (its main loop, loc_1004C: the menus and the race), limited and counted|PUSH edx|call IGN_FrameLimit
+loc_797C8,5,;mov edx, loc_E67B8: the handler of the Sound Blaster's IRQ is code in the data object, which SR does not translate (SR-asm-calls.llasm)|mov edx, ign_sb_isr_1
+loc_79DD9,5,;mov edx, loc_E67FC: as at 797c8|mov edx, ign_sb_isr_2
+loc_7A429,5,;mov edx, loc_E6840: as at 797c8|mov edx, ign_sb_isr_3

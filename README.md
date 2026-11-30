@@ -47,7 +47,12 @@ The three programs:
 - **DOS runtime** (SR-SDK `runtime/dos`), for `ignition-dos`: the DOS services, the timer,
   the keyboard, the CD drive, and an emulated Sound Blaster 2.0 for the game's own
   sound driver. What is the game's own is in `game-dos/IGN-runtime.c`: its extender's DOS
-  and DPMI services, VBE and the banked video memory, the frame limiter.
+  and DPMI services, VBE and the banked video memory, the frame limiter (70 frames a second,
+  mode 13h's refresh, at the start of each frame of the main loop; the original has no pace
+  of its own and scales every movement by the measured time). The driver's handlers of the
+  Sound Blaster's IRQ are code in the game's data, which SR does not translate: the port
+  puts its own in their place (`game-dos/llasm/SR-asm-calls.llasm`), so the sound effects
+  play.
 - The animation decoder, which the original keeps as machine code in its data, is
   written out once for the three programs: `game/IGN-cdp.h`.
 - The CD's audio tracks come from a disc image or, in a copy of the disc, from files.

@@ -48,8 +48,8 @@
 #include "Game_dosmem.h"
 #include "Game_dosint.h"
 #include "Game_doscd.h"
-#include "Game_doskbd.h"
 #include "Game_dosrt.h"
+#include "Game_dosvga.h"
 #include "llasm_cpu.h"
 
 #undef eax
@@ -371,7 +371,8 @@ volatile uint16_t loc_38086 = 0;
 #define IGN_CDP_CHECK_OPEN
 #include "../game/IGN-cdp.h"
 
-/* Frame limiter, run at the start of the game's per-frame step. The original
+/* Frame limiter, run at the start of each frame of the game's main loop
+ * (loc_10060, called from loc_1004C: the menus and the race). The original
  * paces itself on nothing but its own speed and scales every movement by the
  * measured frame time, so left alone the port spins at over a thousand frames a
  * second. 70 Hz is the refresh rate of VGA mode 13h; IGN_FPS overrides it. */
@@ -399,23 +400,9 @@ void IGN_FrameLimit(void)
     next += period;
     /* after a stall (loading, a window drag) start over rather than catch up */
     if (now > next + 4u * period) next = now + period;
-}
-
-/* Called by every ACTION_* macro (see llasm/macros.llinc) at guest backward
- * jumps and calls. */
-void SR_CheckTimer(void)
-{
-    static uint32_t last_present;
-    const uint32_t now = SDL_GetTicks();
-
-    /* the window was closed: leave the guest code (Game_MainThread then reports 0) */
-    if (Thread_Exit) Game_StopMain();
-
-    Game_DosKbdDrain();
-    if (now - last_present >= 14u) {
-        Game_DosRequestPresent();
-        last_present = now;
-    }
+    /* a frame of the game: the FPS's second number (the first is the port's
+     * presents); the game writes mode 13h's memory and asks for no frame */
+    Game_DosGameFrame();
 }
 
 /* DPMI 0300h for INT 10h: VBE, which the extender asks for through the real
@@ -503,12 +490,6 @@ int IGN_DosInterrupt(uint8_t number, Game_DosRegs *regs)
             Game_DosSetCarry(regs, 0);
             return 1;
         }
-        return 0;
-    case 0x1a:
-        /* The game installs its own keyboard handler (vector 9) and reads port
-         * 60h from it; it polls the BIOS clock all the time, which is where
-         * waiting codes get delivered.  The clock itself is Game_dosint.c's. */
-        Game_DosKbdDeliverIrq();
         return 0;
     case 0x21:
         return dos_call(regs);

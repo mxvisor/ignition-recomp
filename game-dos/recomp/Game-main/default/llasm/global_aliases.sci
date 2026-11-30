@@ -1,2 +1,5 @@
 loc_10010,main_
 extern loc_38086
+loc_E67BC,ign_sb_port_1
+loc_E6800,ign_sb_port_2
+loc_E6844,ign_sb_port_3

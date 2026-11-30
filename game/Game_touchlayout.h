@@ -5,11 +5,11 @@
  * back, Y and N answer its questions.
  *
  * As the racing games of phones have it: the left thumb steers (left and right
- * at the bottom left), the right thumb drives (accelerate, Up, in the bottom
- * right corner, brake, Down, beside it), the boost over the accelerator and
- * the gears over the brake, within the thumb's reach; what a race seldom needs
- * (the view, the menus' Enter and Esc, Y and N) is farther, and the upper right
- * corner is left to the frame rate. */
+ * at the bottom left), the right thumb drives (the pedals one over the other at
+ * the right edge: accelerate, Up, on top, brake, Down, under it), the boost
+ * beside the accelerator and the gears beside the brake, within the thumb's
+ * reach; what a race seldom needs (the view, the menus' Enter and Esc, Y and N)
+ * is farther, and the upper right corner is left to the frame rate. */
 
 #define GP_NBUTTONS 12
 
@@ -39,7 +39,7 @@ static void gp_layout(int W, int H)
 {
     int bar = (W > H * 4 / 3) ? (W - H * 4 / 3) / 2 : 0;
     int S = bar * 2 / 7;
-    int gap, m, small, big, bigh, x, y;
+    int gap, m, small, big, bigh, x, y, yg;
 
     if (S < H / 9) S = H / 9;
     if (S > H / 5) S = H / 5;
@@ -57,18 +57,20 @@ static void gp_layout(int W, int H)
     gp_place(0, m, y, big, bigh);
     gp_place(1, m + big + gap, y, big, bigh);
 
-    /* the right thumb: brake and accelerate at the bottom right */
-    x = W - m - 2 * big - gap;
+    /* the right thumb: the pedals at the right edge, the accelerator over
+     * the brake */
+    x = W - m - big;
+    yg = y - gap - bigh;
     gp_place(3, x, y, big, bigh);
-    gp_place(2, x + big + gap, y, big, bigh);
+    gp_place(2, x, yg, big, bigh);
 
-    /* over them: the boost over the accelerator, the gears over the brake,
-     * then the view */
-    y -= gap + S;
-    gp_place(4, x + big + gap, y, big, S);
-    gp_place(6, x, y + S - small, big, small);
-    gp_place(5, x, y - gap - small, big, small);
-    gp_place(7, x + big + gap, y - gap - small, big, small);
+    /* beside them: the gears beside the brake, the boost beside the
+     * accelerator, the view over it */
+    x -= gap + big;
+    gp_place(6, x, y + bigh - small, big, small);
+    gp_place(5, x, y, big, small);
+    gp_place(4, x, yg + bigh - S, big, S);
+    gp_place(7, x, yg + bigh - S - gap - small, big, small);
 
     /* the upper left corner, away from the thumbs: the menus' Esc and Enter,
      * the answers under them */

@@ -49,9 +49,6 @@ int winapi_is_dd_active(void);
 #define GAME_KEYBOARD_BLOCKED() winapi_is_dd_active()
 #define GAME_MOUSE_BLOCKED() winapi_is_dd_active()
 
-/* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
-#define GAME_WINAPI_TOUCH_GAMEPAD 1
-
 /* Quit of the menu: the game posts itself WM_CLOSE, which DefWindowProc makes
  * DestroyWindow; its window procedure answers WM_DESTROY with PostQuitMessage */
 #define GAME_WINAPI_DESTROY_MESSAGE 1

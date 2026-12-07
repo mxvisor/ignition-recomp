@@ -43,9 +43,6 @@
 /* files that tell the game directory */
 #define GAME_DATA_MARKERS "MENUBKG.DAT"
 
-/* the on-screen gamepad of the Android build (game/Game_touchlayout.h) */
-#define GAME_WINAPI_TOUCH_GAMEPAD 1
-
 /* Quit of the menu: the game posts itself WM_CLOSE, which DefWindowProc makes
  * DestroyWindow; its window procedure answers WM_DESTROY with PostQuitMessage */
 #define GAME_WINAPI_DESTROY_MESSAGE 1
